@@ -1,5 +1,8 @@
 import { create } from 'zustand';
+import * as SecureStore from 'expo-secure-store';
 import { Clip, PendingClip, PendingStatus } from './types';
+
+const CLIPBOARD_SEEN_KEY = 'clipboard_last_seen';
 
 interface PendingStore {
   pendingClips: Map<string, PendingClip>;
@@ -57,9 +60,19 @@ export const useClipsStore = create<ClipsStore>((set) => ({
 interface ClipboardStore {
   lastProcessedText: string | null;
   setLastProcessedText: (text: string) => void;
+  init: () => Promise<void>;
 }
 
 export const useClipboardStore = create<ClipboardStore>((set) => ({
   lastProcessedText: null,
-  setLastProcessedText: (text) => set({ lastProcessedText: text }),
+  setLastProcessedText: (text) => {
+    set({ lastProcessedText: text });
+    SecureStore.setItemAsync(CLIPBOARD_SEEN_KEY, text).catch(() => {});
+  },
+  init: async () => {
+    try {
+      const stored = await SecureStore.getItemAsync(CLIPBOARD_SEEN_KEY);
+      if (stored) set({ lastProcessedText: stored });
+    } catch {}
+  },
 }));

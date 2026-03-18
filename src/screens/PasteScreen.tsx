@@ -35,6 +35,7 @@ export default function PasteScreen({
 
   useEffect(() => {
     return () => {
+      // 切换页面视为「暂不」，持久化到磁盘，冷启动后不再重复提示
       if (detectedTextRef.current) {
         useClipboardStore.getState().setLastProcessedText(detectedTextRef.current);
       }

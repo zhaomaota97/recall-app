@@ -168,14 +168,21 @@ export default function App() {
         console.log('Error fetching latest Expo update:', error);
       }
     }
-    // 非开发环境下才检查热更新
-    if (!__DEV__) {
-      checkUpdate();
-    }
 
-    sb.auth.getSession().then(({ data: { session } }) => {
+    const startup = async () => {
+      // 第一步：从磁盘恢复「已见剪贴板」状态（~5ms），必须在 PasteScreen 挂载前完成
+      await useClipboardStore.getState().init();
+
+      // 第二步：检查登录态（决定何时挂载 PasteScreen）
+      const { data: { session } } = await sb.auth.getSession();
       if (session?.user) { setUser(session.user); setScreen('paste'); }
-    });
+
+      // 第三步：后台检查热更新，不阻塞界面
+      if (!__DEV__) checkUpdate();
+    };
+
+    startup();
+
     const { data: { subscription } } = sb.auth.onAuthStateChange((_event, session) => {
       if (session?.user) { setUser(session.user); setScreen('paste'); }
       else { setUser(null); setScreen('auth'); useClipsStore.getState().reset(); }
