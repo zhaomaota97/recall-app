@@ -1,5 +1,5 @@
 ﻿import React, { useEffect, useState } from 'react';
-import { View, StatusBar, BackHandler, Platform } from 'react-native';
+import { View, StatusBar, BackHandler, Platform, AppState, AppStateStatus } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as Updates from 'expo-updates';
 import * as QuickActions from 'expo-quick-actions';
@@ -190,11 +190,31 @@ export default function App() {
     return () => subscription.unsubscribe();
   }, []);
 
+  // 全局的 AppState 监听，主要处理前后台切换时，如有新剪贴板痕迹，自动跳转到 PasteScreen 触发弹出
+  useEffect(() => {
+    const handleAppStateChange = async (nextAppState: AppStateStatus) => {
+      if (nextAppState === 'active' && user && screen !== 'auth' && screen !== 'paste') {
+        try {
+          const text = await Clipboard.getStringAsync();
+          const trimmed = text?.trim();
+          const lastProcessed = useClipboardStore.getState().lastProcessedText;
+          if (trimmed && trimmed !== lastProcessed) {
+            setScreen('paste');
+          }
+        } catch (e) {
+          console.log('获取剪贴板失败', e);
+        }
+      }
+    };
+    const subscription = AppState.addEventListener('change', handleAppStateChange);
+    return () => subscription.remove();
+  }, [user, screen]);
+
   const handleDetail = (clip: Clip) => {
     setDetailClip(clip);
     setScreen('detail');
     // 跳转详情时主动清理 Toast 避免在详情页还能看到
-    setToast({ msg: '', type: 'ok', key: 0 });
+    showToast('', 'ok');
   };
 
   const renderScreen = () => {
