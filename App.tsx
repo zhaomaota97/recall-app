@@ -1,5 +1,5 @@
 ﻿import React, { useEffect, useState } from 'react';
-import { View, StatusBar } from 'react-native';
+import { View, StatusBar, BackHandler, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as Updates from 'expo-updates';
 import * as QuickActions from 'expo-quick-actions';
@@ -49,20 +49,31 @@ export default function App() {
             if (!session) return;
             
             usePendingStore.getState().updateStatus(tempId, 'saving');
-            showToast('正在收录分享内容...', 'ok');
+            showToast('已开始处理分享内容...', 'ok');
 
-            const res = await fetch(`${SUPABASE_URL}/functions/v1/parse-and-save`, {
+            // 异步请求，不阻塞界面关闭
+            fetch(`${SUPABASE_URL}/functions/v1/parse-and-save`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
               body: JSON.stringify({ text: trimmed }),
+            }).then(async (res) => {
+              const result = await res.json();
+              if (res.ok && result.clip) {
+                usePendingStore.getState().removePending(tempId);
+                useClipsStore.getState().prependClip(result.clip);
+              } else {
+                usePendingStore.getState().updateStatus(tempId, 'error', result?.error || '请求失败');
+              }
+            }).catch(e => {
+              usePendingStore.getState().updateStatus(tempId, 'error', e.message);
             });
-
-            const result = await res.json();
-            if (!res.ok) throw new Error(result.error);
             
-            usePendingStore.getState().removePending(tempId);
-            if (result.clip) useClipsStore.getState().prependClip(result.clip);
-            showToast('「' + (result.clip?.parsed?.title || '新内容') + '」已收录', 'ok');
+            // 如果是 Android，发起请求后稍等确保网络发包，然后自动退回上一页面
+            if (Platform.OS === 'android') {
+              setTimeout(() => {
+                BackHandler.exitApp();
+              }, 1200); 
+            }
             
           } catch (e: any) {
             usePendingStore.getState().updateStatus(tempId, 'error', e.message);
@@ -71,7 +82,7 @@ export default function App() {
         };
         
         doShareSave();
-        setScreen('list'); // 留在一个合适的页面查看结果
+        setScreen('paste'); // 留在一个合适的页面查看结果
       }
       
       resetShareIntent(); // 消费完毕后重置，防止回到 App 就触发循环
@@ -82,7 +93,7 @@ export default function App() {
   useEffect(() => {
     QuickActions.setItems([
       {
-        title: '一键收录',
+        title: '存一条',
         subtitle: '自动抓取剪贴板',
         id: 'save_clipboard',
         icon: 'compose',
@@ -109,19 +120,31 @@ export default function App() {
           const { data: { session } } = await sb.auth.getSession();
           if (!session) return;
           usePendingStore.getState().updateStatus(tempId, 'saving');
+          showToast('已开始处理剪贴板...', 'ok');
 
-          const res = await fetch(`${SUPABASE_URL}/functions/v1/parse-and-save`, {
+          // 异步网络请求，不 await 其响应
+          fetch(`${SUPABASE_URL}/functions/v1/parse-and-save`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
             body: JSON.stringify({ text: trimmed }),
+          }).then(async (res) => {
+            const result = await res.json();
+            if (res.ok && result.clip) {
+              usePendingStore.getState().removePending(tempId);
+              useClipsStore.getState().prependClip(result.clip);
+            } else {
+              usePendingStore.getState().updateStatus(tempId, 'error', result?.error || '请求失败');
+            }
+          }).catch(e => {
+            usePendingStore.getState().updateStatus(tempId, 'error', e.message);
           });
-
-          const result = await res.json();
-          if (!res.ok) throw new Error(result.error);
           
-          usePendingStore.getState().removePending(tempId);
-          if (result.clip) useClipsStore.getState().prependClip(result.clip);
-          showToast('「' + (result.clip?.parsed?.title || '新内容') + '」已收录', 'ok');
+          // 如果是 Android，发起请求后稍作停留后退回系统桌面，无需死等请求完成
+          if (Platform.OS === 'android') {
+            setTimeout(() => {
+              BackHandler.exitApp();
+            }, 1200); // 留出 1.2 秒时间用于网络 TLS 握手及发包
+          }
           
         } catch (e: any) {
           showToast('一键收录失败', 'err');
@@ -170,7 +193,7 @@ export default function App() {
       case 'auth':   return <AuthScreen onLogin={(u) => { setUser(u); setScreen('paste'); }} />;
       case 'paste':  return <PasteScreen showToast={showToast} onNavigateToDetail={handleDetail} />;
       case 'list':   return <ListScreen onDetail={handleDetail} showToast={showToast} />;
-      case 'detail': return detailClip ? <DetailScreen clip={detailClip} onBack={() => setScreen('list')} /> : null;
+      case 'detail': return detailClip ? <DetailScreen clip={detailClip} onBack={() => setScreen('list')} showToast={showToast} /> : null;
       case 'me':     return <MeScreen user={user} onLogout={() => { setUser(null); setScreen('auth'); }} />;
     }
   };

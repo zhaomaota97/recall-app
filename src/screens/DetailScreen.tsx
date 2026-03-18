@@ -5,7 +5,7 @@ import { Clip } from '../types';
 import { s, THEME } from '../styles';
 import ShareModal from './ShareModal'; // 引入新建的分享组件
 
-export default function DetailScreen({ clip, onBack }: { clip: Clip; onBack: () => void }) {
+export default function DetailScreen({ clip, onBack, showToast }: { clip: Clip; onBack: () => void; showToast: (m: string, t?: 'ok' | 'err') => void }) {
   const [shareVisible, setShareVisible] = useState(false); // 控制分享弹窗
   const p = clip.parsed || {};
   const extra = p.extra || {};
@@ -83,7 +83,7 @@ export default function DetailScreen({ clip, onBack }: { clip: Clip; onBack: () 
       <ShareModal 
         visible={shareVisible} 
         onClose={() => setShareVisible(false)} 
-        clip={clip} 
+        clip={clip}
       />
     </SafeAreaView>
   );

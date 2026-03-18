@@ -1,12 +1,16 @@
 import React, { useRef } from 'react';
-import { View, Text, TouchableOpacity, Modal, StyleSheet, Dimensions, Alert, Share as SystemShare, Platform } from 'react-native';
+import { View, Text, TouchableOpacity, Modal, StyleSheet, Dimensions, Alert, Platform } from 'react-native';
 import ViewShot from 'react-native-view-shot';
 import * as MediaLibrary from 'expo-media-library';
+import * as Sharing from 'expo-sharing';
+import { Feather, FontAwesome, Ionicons } from '@expo/vector-icons';
 import { Clip } from '../types';
+import { Toast, useToast } from '../components/Toast';
 
 const { width } = Dimensions.get('window');
 
 export default function ShareModal({ visible, onClose, clip }: { visible: boolean, onClose: () => void, clip: Clip }) {
+  const { toast: localToast, show: showToast } = useToast();
   const viewShotRef = useRef<ViewShot>(null);
   const p = clip.parsed || {};
 
@@ -23,38 +27,39 @@ export default function ShareModal({ visible, onClose, clip }: { visible: boolea
     try {
       const uri = await captureImage();
       if (uri) {
-        const { status } = await MediaLibrary.requestPermissionsAsync();
+        // 请求“仅写入(writeOnly)”权限，避免触发iOS读取相册修改的打断弹窗
+        const { status } = await MediaLibrary.requestPermissionsAsync(true);
         if (status !== 'granted') {
-          Alert.alert('需要权限', '请先允许访问相册权限');
+          showToast('保存失败，需相册权限', 'err');
           return;
         }
 
-        const asset = await MediaLibrary.createAssetAsync(uri);
-        if (Platform.OS === 'android') {
-          // Android 下可选地放进单独相册；若已存在则忽略错误
-          try {
-            await MediaLibrary.createAlbumAsync('Recall', asset, false);
-          } catch {}
-        }
-        Alert.alert('成功', '已保存到相册');
+        // 直接用 saveToLibraryAsync 存入相册（Android/iOS通用且不强制新建此App的相册文件夹导致弹窗）
+        await MediaLibrary.saveToLibraryAsync(uri);
+        
+        // 移除自动关闭：onClose(); 
+        showToast('图片已保存', 'saved');
       }
     } catch (error) {
-      Alert.alert('失败', '保存失败，请检查权限');
+      showToast('保存图片失败', 'err');
     }
   };
 
-  // Expo Go 中用系统分享面板，用户可自行选择微信等 App
+  // 调起系统分享面板（支持包含图片的安全传递给微信）
   const handleShareImage = async (target: 'friend' | 'moments') => {
     try {
       const uri = await captureImage();
       if (uri) {
-        await SystemShare.share({
-          message: '分享书摘',
-          url: uri,
-        });
-
-        if (target === 'moments') {
-          Alert.alert('提示', '请在微信中选择“分享到朋友圈”');
+        const isAvailable = await Sharing.isAvailableAsync();
+        if (isAvailable) {
+          await Sharing.shareAsync(uri, {
+            dialogTitle: '分享精彩收录',
+            mimeType: 'image/png',
+            UTI: 'public.png'
+          });
+          onClose(); // 唤起成功后可以把分享菜单顺带关掉
+        } else {
+          showToast('当前设备不支持分享', 'err');
         }
       }
     } catch (error) {
@@ -104,25 +109,34 @@ export default function ShareModal({ visible, onClose, clip }: { visible: boolea
           <Text style={styles.sheetTitle}>分享这张卡片</Text>
           <View style={styles.actionRow}>
             <TouchableOpacity style={styles.actionBtn} onPress={handleSaveToAlbum}>
-              <View style={styles.iconPlaceholder} />
+              <View style={styles.iconBox}>
+                <Ionicons name="download-outline" size={26} color="#333" />
+              </View>
               <Text style={styles.actionText}>保存图片</Text>
             </TouchableOpacity>
-            
+
             <TouchableOpacity style={styles.actionBtn} onPress={() => handleShareImage('friend')}>
-              <View style={styles.iconPlaceholder} />
+              <View style={[styles.iconBox, { backgroundColor: '#E7F8ED' }]}>
+                <Ionicons name="logo-wechat" size={30} color="#07C160" />
+              </View>
               <Text style={styles.actionText}>微信好友</Text>
             </TouchableOpacity>
-            
+
             <TouchableOpacity style={styles.actionBtn} onPress={() => handleShareImage('moments')}>
-              <View style={styles.iconPlaceholder} />
+              <View style={[styles.iconBox, { backgroundColor: '#E7F8ED' }]}>
+                <Ionicons name="aperture-outline" size={30} color="#07C160" />
+              </View>
               <Text style={styles.actionText}>朋友圈</Text>
             </TouchableOpacity>
           </View>
-          
+
           <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
             <Text style={styles.cancelText}>取消</Text>
           </TouchableOpacity>
         </View>
+
+        {/* Local Toast mounted inside Modal for visibility */}
+        <Toast msg={localToast.msg} type={localToast.type} toastKey={localToast.key} />
       </View>
     </Modal>
   );
@@ -221,12 +235,14 @@ const styles = StyleSheet.create({
   actionBtn: {
     alignItems: 'center',
   },
-  iconPlaceholder: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: '#F0F0F0', // 实际开发中请替换为微信/相册的 Icon 图片
+  iconBox: {
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: '#F3F3F3',
     marginBottom: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   actionText: {
     fontSize: 12,
