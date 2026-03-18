@@ -1,0 +1,61 @@
+import { create } from 'zustand';
+import { Clip, PendingClip, PendingStatus } from './types';
+
+interface PendingStore {
+  pendingClips: Map<string, PendingClip>;
+  addPending: (tempId: string, rawText: string) => void;
+  updateStatus: (tempId: string, status: PendingStatus, error?: string) => void;
+  removePending: (tempId: string) => void;
+}
+
+export const usePendingStore = create<PendingStore>((set) => ({
+  pendingClips: new Map(),
+  addPending: (tempId, rawText) =>
+    set((s) => {
+      const m = new Map(s.pendingClips);
+      m.set(tempId, { tempId, rawText, status: 'parsing' });
+      return { pendingClips: m };
+    }),
+  updateStatus: (tempId, status, error) =>
+    set((s) => {
+      const m = new Map(s.pendingClips);
+      const item = m.get(tempId);
+      if (item) m.set(tempId, { ...item, status, error });
+      return { pendingClips: m };
+    }),
+  removePending: (tempId) =>
+    set((s) => {
+      const m = new Map(s.pendingClips);
+      m.delete(tempId);
+      return { pendingClips: m };
+    }),
+}));
+
+interface ClipsStore {
+  clips: Clip[];
+  loaded: boolean;
+  setClips: (clips: Clip[]) => void;
+  prependClip: (clip: Clip) => void;
+  removeClip: (id: string) => void;
+  reset: () => void;
+}
+
+export const useClipsStore = create<ClipsStore>((set) => ({
+  clips: [],
+  loaded: false,
+  setClips: (clips) => set({ clips, loaded: true }),
+  prependClip: (clip) => set((s) => ({ clips: [clip, ...s.clips] })),
+  removeClip: (id) => set((s) => ({ clips: s.clips.filter((c) => c.id !== id) })),
+  reset: () => set({ clips: [], loaded: false }),
+}));
+
+// ─── 新增：剪贴板记忆中枢 ─────────────────────────────────────────
+interface ClipboardStore {
+  lastProcessedText: string | null;
+  setLastProcessedText: (text: string) => void;
+}
+
+export const useClipboardStore = create<ClipboardStore>((set) => ({
+  lastProcessedText: null,
+  setLastProcessedText: (text) => set({ lastProcessedText: text }),
+}));

@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Recall · 留着</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #f5f5f5; color: #222; }
+
+    #app { max-width: 480px; margin: 0 auto; background: #fff; min-height: 100vh; display: flex; flex-direction: column; }
+    .page { display: none; flex: 1; flex-direction: column; padding: 16px; overflow-y: auto; overflow-x: hidden; }
+    .page.active { display: flex; }
+
+    .header { padding: 16px; margin: -16px -16px 0; border-bottom: 1px solid #eee; font-weight: bold; font-size: 18px; }
+
+    .nav { display: flex; border-top: 1px solid #eee; background: #fff; }
+    .nav button { flex: 1; padding: 12px 0; background: none; border: none; font-size: 22px; cursor: pointer; opacity: 0.4; }
+    .nav button.active { opacity: 1; }
+
+    #auth-page { justify-content: center; align-items: center; gap: 12px; }
+    #auth-page h1 { font-size: 28px; margin-bottom: 8px; }
+    #auth-page p { color: #888; margin-bottom: 16px; }
+    input { width: 100%; padding: 10px 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 15px; }
+    button.btn { width: 100%; padding: 11px; border-radius: 8px; border: none; background: #222; color: #fff; font-size: 15px; cursor: pointer; }
+    button.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.btn.secondary { background: #f0f0f0; color: #222; }
+    .error { color: red; font-size: 13px; }
+
+    textarea { width: 100%; padding: 10px 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 15px; resize: none; min-height: 140px; }
+    .status { font-size: 13px; color: #888; margin-top: 8px; min-height: 20px; }
+    .status.ok { color: green; }
+    .status.err { color: red; }
+
+    .clip-list { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+    .clip-card { border: 1px solid #eee; border-radius: 10px; padding: 12px; cursor: pointer; position: relative; }
+    .card-delete { position: absolute; top: 8px; right: 8px; background: none; border: none; color: #ccc; cursor: pointer; font-size: 18px; padding: 2px 6px; width: auto; line-height: 1; }
+    .card-delete:hover { color: #e55; }
+    .clip-card:hover { background: #fafafa; }
+    .clip-card .type-badge { font-size: 11px; background: #f0f0f0; border-radius: 4px; padding: 2px 6px; display: inline-block; margin-bottom: 6px; }
+    .clip-card .card-title { font-weight: 600; font-size: 15px; margin-bottom: 4px; }
+    .clip-card .card-summary { font-size: 13px; color: #666; line-height: 1.5; }
+    .clip-card .card-date { font-size: 11px; color: #aaa; margin-top: 6px; }
+    .search-bar { display: flex; gap: 8px; margin-bottom: 12px; }
+    .search-input-wrap { position: relative; flex: 1; }
+    .search-input-wrap input { width: 100%; padding-right: 32px; }
+    .search-clear { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; color: #bbb; font-size: 18px; padding: 0; width: auto; display: none; line-height: 1; }
+    .search-clear.visible { display: inline-block; }
+
+    .clip-card.pending { opacity: 0.65; }
+    .clip-card.pending-error { border-color: #f5c6c6; }
+    .pending-status { font-size: 12px; color: #aaa; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+    .spinner { display: inline-block; width: 10px; height: 10px; border: 2px solid #ddd; border-top-color: #888; border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .toast { position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%); background: #333; color: #fff; padding: 9px 18px; border-radius: 20px; font-size: 14px; z-index: 999; opacity: 0; transition: opacity 0.25s; pointer-events: none; white-space: nowrap; }
+    .toast.show { opacity: 1; }
+    .toast.err-toast { background: #c44; }
+
+    #detail-page .back { background: none; border: none; font-size: 15px; cursor: pointer; color: #888; margin-bottom: 12px; display: inline-block; padding: 0; width: auto; }
+    .detail-raw { background: #f8f8f8; border-radius: 8px; padding: 12px; font-size: 13px; color: #555; line-height: 1.6; white-space: pre-wrap; word-break: break-all; }
+    .detail-section { margin-top: 16px; }
+    .detail-section h3 { font-size: 13px; color: #aaa; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .keywords { display: flex; flex-wrap: wrap; gap: 6px; }
+    .kw { background: #f0f0f0; border-radius: 4px; padding: 3px 8px; font-size: 12px; }
+    .extra-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .extra-table td { padding: 6px 4px; border-bottom: 1px solid #f0f0f0; vertical-align: top; }
+    .extra-table td:first-child { color: #888; width: 40%; }
+
+    #me-page { gap: 12px; }
+    #me-page .email { font-size: 14px; color: #888; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <!-- Auth Page -->
+  <div class="page active" id="auth-page">
+    <h1>Recall</h1>
+    <p>留着，日后想起</p>
+    <input type="email" id="auth-email" placeholder="邮箱" />
+    <input type="password" id="auth-password" placeholder="密码" />
+    <button class="btn" id="btn-login">登录</button>
+    <button class="btn secondary" id="btn-register">注册</button>
+    <span class="error" id="auth-error"></span>
+  </div>
+
+  <!-- Paste Page -->
+  <div class="page" id="paste-page">
+    <div class="header">➕ 存一条</div>
+    <div style="padding-top:12px;display:flex;flex-direction:column;gap:10px;">
+      <textarea id="paste-input" placeholder="把任何内容粘贴进来……"></textarea>
+      <button class="btn" id="btn-save">解析并保存</button>
+      <div class="status" id="paste-status"></div>
+    </div>
+  </div>
+
+  <!-- List Page -->
+  <div class="page" id="list-page">
+    <div class="header">📋 我的收藏</div>
+    <div style="padding-top:12px;">
+      <div class="search-bar">
+        <div class="search-input-wrap">
+          <input type="text" id="search-input" placeholder="搜索关键词…" />
+          <button id="btn-search-clear" class="search-clear">×</button>
+        </div>
+      </div>
+      <div class="clip-list" id="clip-list">
+        <div style="color:#aaa;font-size:14px;">加载中…</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Detail Page -->
+  <div class="page" id="detail-page">
+    <button class="back" id="btn-back">← 返回</button>
+    <div id="detail-content"></div>
+  </div>
+
+  <!-- Me Page -->
+  <div class="page" id="me-page">
+    <div class="header">👤 我的</div>
+    <div style="padding-top:16px;">
+      <div class="email" id="me-email"></div>
+      <button class="btn secondary" id="btn-logout">退出登录</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- Bottom Nav -->
+  <div class="nav" id="bottom-nav" style="display:none;">
+    <button data-page="paste-page">➕</button>
+    <button data-page="list-page">📋</button>
+    <button data-page="me-page">👤</button>
+  </div>
+
+</div>
+
+<script>
+const SUPABASE_URL = 'https://rdttumepxpjfsmiptadf.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_RSkCLeosE9Hatw_O3okR5A_6badDdwF';
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const pendingClips = new Map();
+let totalRealCount = 0;
+
+// ─── Page Router ───────────────────────────────────────────────
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  document.querySelectorAll('.nav button').forEach(b => {
+    b.classList.toggle('active', b.dataset.page === id);
+  });
+}
+
+// ─── Auth ──────────────────────────────────────────────────────
+async function initAuth() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (session) onLogin(session.user);
+}
+
+function onLogin(user) {
+  document.getElementById('me-email').textContent = user.email;
+  document.getElementById('bottom-nav').style.display = 'flex';
+  showPage('list-page');
+  loadClips();
+}
+
+document.getElementById('btn-login').addEventListener('click', async () => {
+  const email = document.getElementById('auth-email').value.trim();
+  const password = document.getElementById('auth-password').value;
+  const { data, error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) { document.getElementById('auth-error').textContent = error.message; return; }
+  onLogin(data.user);
+});
+
+document.getElementById('btn-register').addEventListener('click', async () => {
+  const email = document.getElementById('auth-email').value.trim();
+  const password = document.getElementById('auth-password').value;
+  const errEl = document.getElementById('auth-error');
+  if (!email || !password) { errEl.style.color = 'red'; errEl.textContent = '请填写邮箱和密码'; return; }
+  if (password.length < 6) { errEl.style.color = 'red'; errEl.textContent = '密码至少 6 位'; return; }
+  const { data, error } = await sb.auth.signUp({
+    email, password,
+    options: { emailRedirectTo: window.location.href }
+  });
+  if (error) { errEl.style.color = 'red'; errEl.textContent = error.message; return; }
+  errEl.style.color = 'green';
+  errEl.textContent = '✓ 注册成功，请去邮箱点击确认链接后再登录';
+});
+
+document.getElementById('btn-logout').addEventListener('click', async () => {
+  await sb.auth.signOut();
+  document.getElementById('bottom-nav').style.display = 'none';
+  showPage('auth-page');
+});
+
+// ─── Nav ───────────────────────────────────────────────────────
+document.querySelectorAll('.nav button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    showPage(btn.dataset.page);
+    if (btn.dataset.page === 'list-page') loadClips();
+  });
+});
+
+// ─── Save ──────────────────────────────────────────────────────
+document.getElementById('btn-save').addEventListener('click', () => {
+  const text = document.getElementById('paste-input').value.trim();
+  if (!text) return;
+
+  document.getElementById('paste-input').value = '';
+  const statusEl = document.getElementById('paste-status');
+  statusEl.className = 'status ok';
+  statusEl.textContent = '✓ 已提交，后台处理中…';
+  clearTimeout(statusEl._tid);
+  statusEl._tid = setTimeout(() => { statusEl.textContent = ''; }, 3000);
+
+  const tempId = Date.now().toString();
+  pendingClips.set(tempId, { rawText: text, status: 'parsing' });
+
+  if (document.getElementById('list-page').classList.contains('active')) {
+    prependPendingCard(tempId);
+    updateHeaderCount();
+  }
+
+  processClip(tempId, text);
+});
+
+// ─── Load & Search ─────────────────────────────────────────────
+async function loadClips(keyword = '') {
+  const listEl = document.getElementById('clip-list');
+  listEl.innerHTML = '<div style="color:#aaa;font-size:14px;">加载中…</div>';
+
+  let query = sb.from('clips').select('*').order('created_at', { ascending: false });
+  if (keyword) query = query.ilike('parsed->>keywords', `%${keyword}%`);
+
+  const { data, error } = await query;
+  if (error) { listEl.innerHTML = `<div style="color:red;font-size:14px;">${error.message}</div>`; return; }
+
+  totalRealCount = data.length;
+  listEl.innerHTML = '';
+  pendingClips.forEach((_, tempId) => listEl.appendChild(makePendingCard(tempId)));
+
+  if (!data.length && pendingClips.size === 0) {
+    listEl.innerHTML = '<div data-empty style="color:#aaa;font-size:14px;">暂无内容</div>';
+  }
+  data.forEach(clip => listEl.appendChild(makeRealCard(clip)));
+  updateHeaderCount();
+}
+
+document.getElementById('search-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') loadClips(document.getElementById('search-input').value.trim());
+});
+
+document.getElementById('search-input').addEventListener('input', () => {
+  const clearBtn = document.getElementById('btn-search-clear');
+  clearBtn.classList.toggle('visible', document.getElementById('search-input').value.length > 0);
+});
+
+document.getElementById('btn-search-clear').addEventListener('click', () => {
+  document.getElementById('search-input').value = '';
+  document.getElementById('btn-search-clear').classList.remove('visible');
+  loadClips('');
+});
+
+// ─── Pending Cards ─────────────────────────────────────────────
+function updateHeaderCount() {
+  const headerEl = document.querySelector('#list-page .header');
+  if (headerEl) headerEl.textContent = `📋 我的收藏（${totalRealCount + pendingClips.size} 条）`;
+}
+
+function makePendingCard(tempId) {
+  const item = pendingClips.get(tempId);
+  const card = document.createElement('div');
+  const isError = item.status === 'error';
+  card.className = 'clip-card pending' + (isError ? ' pending-error' : '');
+  card.dataset.temp = tempId;
+  const label = item.status === 'saving' ? '保存中…' : isError ? ('⚠ ' + item.error) : '解析中…';
+  card.innerHTML = `
+    <div class="pending-status">
+      ${isError ? '' : '<span class="spinner"></span>'}
+      <span>${label}</span>
+    </div>
+    <div class="card-summary" style="color:#bbb;">${escapeHtml(item.rawText.slice(0, 80))}${item.rawText.length > 80 ? '…' : ''}</div>
+  `;
+  return card;
+}
+
+function updatePendingCardDOM(tempId) {
+  const card = document.querySelector(`.clip-card[data-temp="${tempId}"]`);
+  if (!card) return;
+  const item = pendingClips.get(tempId);
+  if (!item) return;
+  const isError = item.status === 'error';
+  card.classList.toggle('pending-error', isError);
+  const label = item.status === 'saving' ? '保存中…' : isError ? ('⚠ ' + item.error) : '解析中…';
+  card.querySelector('.pending-status').innerHTML = `
+    ${isError ? '' : '<span class="spinner"></span>'}
+    <span>${label}</span>
+  `;
+}
+
+function prependPendingCard(tempId) {
+  const listEl = document.getElementById('clip-list');
+  if (!listEl) return;
+  listEl.querySelector('[data-empty]')?.remove();
+  listEl.prepend(makePendingCard(tempId));
+}
+
+function makeRealCard(clip) {
+  const p = clip.parsed || {};
+  const card = document.createElement('div');
+  card.className = 'clip-card';
+  card.innerHTML = `
+    <span class="type-badge">${p.type || '未分类'}</span>
+    <div class="card-title">${p.title || '无标题'}</div>
+    <div class="card-summary">${p.summary || ''}</div>
+    <div class="card-date">${new Date(clip.created_at).toLocaleString('zh-CN')}</div>
+  `;
+  card.addEventListener('click', () => showDetail(clip));
+  const deleteBtn = document.createElement('button');
+  deleteBtn.className = 'card-delete';
+  deleteBtn.textContent = '×';
+  deleteBtn.title = '删除';
+  deleteBtn.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    const { error: delErr } = await sb.from('clips').delete().eq('id', clip.id);
+    if (!delErr) {
+      card.remove();
+      totalRealCount--;
+      updateHeaderCount();
+      if (document.querySelectorAll('.clip-card').length === 0 && pendingClips.size === 0) {
+        document.getElementById('clip-list').innerHTML = '<div data-empty style="color:#aaa;font-size:14px;">暂无内容</div>';
+      }
+    }
+  });
+  card.appendChild(deleteBtn);
+  return card;
+}
+
+function replacePendingWithReal(tempId, clip) {
+  const oldCard = document.querySelector(`.clip-card[data-temp="${tempId}"]`);
+  const listEl = document.getElementById('clip-list');
+  if (!listEl) return;
+  totalRealCount++;
+  const newCard = makeRealCard(clip);
+  if (oldCard) oldCard.replaceWith(newCard);
+  else listEl.prepend(newCard);
+}
+
+// ─── processClip → 调用 Edge Function ─────────────────────────
+async function processClip(tempId, text) {
+  const item = pendingClips.get(tempId);
+  if (!item) return;
+  try {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) throw new Error('未登录');
+
+    item.status = 'saving';
+    updatePendingCardDOM(tempId);
+
+    const res = await fetch(
+      `${SUPABASE_URL}/functions/v1/parse-and-save`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ text }),
+      }
+    );
+
+    const result = await res.json();
+    if (!res.ok) throw new Error(result.error || '请求失败');
+
+    pendingClips.delete(tempId);
+    replacePendingWithReal(tempId, result.clip);
+    updateHeaderCount();
+    showToast('✓ ' + (result.clip.parsed?.title || '已保存'));
+  } catch (e) {
+    item.status = 'error';
+    item.error = e.message;
+    updatePendingCardDOM(tempId);
+    showToast('⚠ 保存失败', 'err');
+  }
+}
+
+// ─── Toast ─────────────────────────────────────────────────────
+function showToast(msg, type = '') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (type === 'err' ? ' err-toast' : '');
+  clearTimeout(t._tid);
+  t._tid = setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+// ─── Detail ────────────────────────────────────────────────────
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function showDetail(clip) {
+  const p = clip.parsed || {};
+  const extra = p.extra || {};
+  const extraRows = Object.entries(extra).map(([k, v]) =>
+    `<tr><td>${k}</td><td>${Array.isArray(v) ? v.join('、') : v}</td></tr>`
+  ).join('');
+
+  document.getElementById('detail-content').innerHTML = `
+    <span class="type-badge">${p.type || '未分类'}</span>
+    <h2 style="margin:8px 0 12px;font-size:20px;">${p.title || '无标题'}</h2>
+    <p style="font-size:14px;color:#555;line-height:1.6;">${p.summary || ''}</p>
+    ${p.keywords?.length ? `
+    <div class="detail-section">
+      <h3>关键词</h3>
+      <div class="keywords">${p.keywords.map(k => `<span class="kw">${k}</span>`).join('')}</div>
+    </div>` : ''}
+    ${extraRows ? `
+    <div class="detail-section">
+      <h3>详细信息</h3>
+      <table class="extra-table"><tbody>${extraRows}</tbody></table>
+    </div>` : ''}
+    <div class="detail-section">
+      <h3>原始内容</h3>
+      <div class="detail-raw">${escapeHtml(clip.raw_text)}</div>
+    </div>
+    <div style="font-size:11px;color:#ccc;margin-top:16px;">${new Date(clip.created_at).toLocaleString('zh-CN')}</div>
+  `;
+  showPage('detail-page');
+}
+
+document.getElementById('btn-back').addEventListener('click', () => {
+  showPage('list-page');
+});
+
+// ─── Init ──────────────────────────────────────────────────────
+initAuth();
+</script>
+</body>
+</html>

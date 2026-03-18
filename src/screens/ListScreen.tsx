@@ -1,0 +1,134 @@
+import React, { useState, useCallback, useEffect } from 'react';
+import { View, Text, TextInput, TouchableOpacity, FlatList, ActivityIndicator, Modal, RefreshControl } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { sb } from '../supabase';
+import { usePendingStore, useClipsStore } from '../store';
+import { Clip, PendingClip } from '../types';
+import { s, THEME } from '../styles';
+
+export default function ListScreen({
+  onDetail,
+  showToast,
+}: {
+  onDetail: (clip: Clip) => void;
+  showToast: (m: string, t?: 'ok' | 'err') => void;
+}) {
+  const { clips, loaded, setClips, removeClip } = useClipsStore();
+  const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [keyword, setKeyword] = useState('');
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+
+  const { pendingClips } = usePendingStore();
+  const pendingList = Array.from(pendingClips.values());
+
+  const loadClips = useCallback(async (kw = '', isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+    let query = sb.from('clips').select('*').order('created_at', { ascending: false });
+    if (kw) query = query.ilike('parsed->>keywords', `%${kw}%`);
+    const { data, error } = await query;
+    if (isRefresh) setRefreshing(false);
+    else setLoading(false);
+    if (error) { showToast(error.message, 'err'); return; }
+    setClips(data as Clip[]);
+  }, []);
+
+  useEffect(() => { if (!loaded) loadClips(); }, [loaded]);
+
+  const deleteClip = async (id: string) => {
+    const { error } = await sb.from('clips').delete().eq('id', id);
+    if (!error) removeClip(id);
+    else showToast('操作失败', 'err');
+  };
+
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: THEME.bg }} edges={['top']}>
+      <View style={s.searchWrap}>
+        <TextInput
+          style={s.searchInput}
+          placeholder="搜搜"
+          placeholderTextColor={THEME.textLight}
+          value={keyword}
+          onChangeText={setKeyword}
+          onSubmitEditing={() => loadClips(keyword)}
+          returnKeyType="search"
+        />
+        {!!keyword && (
+          <TouchableOpacity onPress={() => { setKeyword(''); loadClips(''); }} style={s.clearBtn}>
+            <Text style={s.clearBtnText}>×</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {loading && <ActivityIndicator style={{ marginTop: 24 }} color={THEME.textMain} />}
+
+      <FlatList
+        data={[...pendingList.map(p => ({ _pending: true, ...p })), ...clips] as any[]}
+        keyExtractor={(item) => item.tempId ?? item.id}
+        contentContainerStyle={s.listContainer}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={() => loadClips(keyword, true)} />
+        }
+        ListEmptyComponent={!loading ? <Text style={s.emptyText}>此处尚无痕迹</Text> : null}
+        renderItem={({ item }) => {
+          if (item._pending) {
+            const p = item as PendingClip;
+            const isErr = p.status === 'error';
+            return (
+              <View style={[s.listItem, s.cardPending]}>
+                <Text style={s.pendingStatusText}>
+                  {isErr ? `未能收好: ${p.error}` : p.status === 'saving' ? '正在落笔...' : '正在解读...'}
+                </Text>
+                <Text style={s.listSummary} numberOfLines={2}>{p.rawText}</Text>
+              </View>
+            );
+          }
+          const c = item as Clip;
+          const p = c.parsed || {};
+          return (
+            <TouchableOpacity style={s.listItem} onPress={() => onDetail(c)} activeOpacity={0.5}>
+              <View style={s.listMeta}>
+                <Text style={s.listType}>{p.type || '未卜'}</Text>
+                <Text style={s.listDate}>{new Date(c.created_at).toLocaleDateString('zh-CN').replace(/\//g, '.')}</Text>
+                <TouchableOpacity
+                  onPress={() => setDeleteConfirmId(c.id)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  style={{ marginLeft: 'auto' }}
+                >
+                  <Text style={s.deleteBtnText}>删 除</Text>
+                </TouchableOpacity>
+              </View>
+              <Text style={s.listTitle} numberOfLines={1}>{p.title || '无题'}</Text>
+              <Text style={s.listSummary} numberOfLines={2}>{p.summary || '...'}</Text>
+            </TouchableOpacity>
+          );
+        }}
+      />
+
+      <Modal visible={!!deleteConfirmId} transparent animationType="fade">
+        <View style={s.modalOverlay}>
+          <View style={s.modalContent}>
+            <Text style={s.modalTitle}>确认抹去这条记录？</Text>
+            <Text style={s.modalSub}>删除后将无法找回。</Text>
+            <View style={s.modalActions}>
+              <TouchableOpacity style={s.modalBtnCancel} onPress={() => setDeleteConfirmId(null)}>
+                <Text style={s.modalBtnCancelText}>取 消</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={s.modalBtnConfirm}
+                onPress={() => {
+                  if (deleteConfirmId) deleteClip(deleteConfirmId);
+                  setDeleteConfirmId(null);
+                }}
+              >
+                <Text style={s.modalBtnConfirmText}>抹 去</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
+}
