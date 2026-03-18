@@ -193,6 +193,8 @@ export default function App() {
   const handleDetail = (clip: Clip) => {
     setDetailClip(clip);
     setScreen('detail');
+    // 跳转详情时主动清理 Toast 避免在详情页还能看到
+    setToast({ msg: '', type: 'ok', key: 0 });
   };
 
   const renderScreen = () => {
