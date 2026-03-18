@@ -1,5 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, AppState, Animated, StyleSheet, TextInput, Keyboard, TouchableWithoutFeedback, KeyboardAvoidingView, Platform } from 'react-native';
+import { 
+  View, Text, TouchableOpacity, AppState, Animated, 
+  StyleSheet, TextInput, Keyboard, TouchableWithoutFeedback, 
+  KeyboardAvoidingView, Platform 
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import { sb, SUPABASE_URL } from '../supabase';
@@ -22,15 +26,13 @@ export default function PasteScreen({
   const detectedTextRef = useRef<string | null>(null);
   const [inputText, setInputText] = useState('');
   
-  const slideAnim = useRef(new Animated.Value(100)).current; 
+  const slideAnim = useRef(new Animated.Value(300)).current; 
   const opacityAnim = useRef(new Animated.Value(0)).current;
 
-  // 保持 ref 与 state 同步
   useEffect(() => {
     detectedTextRef.current = detectedText;
   }, [detectedText]);
 
-  // 组件卸载时（如：切到别的界面），如果卡片还在，视为“暂不”
   useEffect(() => {
     return () => {
       if (detectedTextRef.current) {
@@ -42,18 +44,16 @@ export default function PasteScreen({
   const showCard = (text: string) => {
     setDetectedText(text);
     Animated.parallel([
-      Animated.spring(slideAnim, { toValue: 0, friction: 8, tension: 40, useNativeDriver: true }),
-      Animated.timing(opacityAnim, { toValue: 1, duration: 300, useNativeDriver: true })
+      Animated.spring(slideAnim, { toValue: 0, friction: 9, tension: 35, useNativeDriver: true }),
+      Animated.timing(opacityAnim, { toValue: 1, duration: 400, useNativeDriver: true })
     ]).start();
   };
 
-  // ─── 核心逻辑：嗅探剪贴板 ──────────────────────────────────────
   const checkClipboard = async () => {
     try {
       const text = await Clipboard.getStringAsync();
       const trimmed = text?.trim();
       
-      // 如果有内容，且和上次处理过的不一样，才触发提示
       if (trimmed && trimmed !== useClipboardStore.getState().lastProcessedText) {
         showCard(trimmed);
       }
@@ -62,9 +62,8 @@ export default function PasteScreen({
     }
   };
 
-  // 监听 App 从后台切回前台
   useEffect(() => {
-    checkClipboard(); // 首次加载时检查一次
+    checkClipboard(); 
     const subscription = AppState.addEventListener('change', (nextAppState) => {
       if (nextAppState === 'active') {
         checkClipboard();
@@ -73,7 +72,6 @@ export default function PasteScreen({
     return () => subscription.remove();
   }, [lastProcessedText]);
 
-  // ─── 核心逻辑：执行保存 ────────────────────────────────────────
   const executeSave = async (textToSave: string, isFromClipboard = true) => {
     const trimmed = textToSave.trim();
     if (!trimmed) return;
@@ -113,11 +111,10 @@ export default function PasteScreen({
     }
   };
 
-  // ─── 交互动作 ─────────────────────────────────────────────────
   const hideCard = () => {
     Animated.parallel([
-      Animated.timing(slideAnim, { toValue: 100, duration: 250, useNativeDriver: true }),
-      Animated.timing(opacityAnim, { toValue: 0, duration: 200, useNativeDriver: true })
+      Animated.timing(slideAnim, { toValue: 300, duration: 300, useNativeDriver: true }),
+      Animated.timing(opacityAnim, { toValue: 0, duration: 250, useNativeDriver: true })
     ]).start(() => setDetectedText(null));
   };
 
@@ -133,7 +130,6 @@ export default function PasteScreen({
       showToast('剪贴板空空如也', 'err');
       return;
     }
-    // 手动点击时，允许弹出卡片让用户决定
     showCard(trimmed);
   };
   
@@ -152,45 +148,72 @@ export default function PasteScreen({
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-          <View style={localStyles.centerContainer}>
-            <View style={localStyles.inputContainer}>
+          <View style={localStyles.galleryContainer}>
+            
+            {/* 顶部：诗集引言区 (强化心智) */}
+            <View style={localStyles.quoteHeader}>
+              <Text style={localStyles.quoteText}>读过的会忘，</Text>
+              <Text style={localStyles.quoteText}>留着的不会。</Text>
+            </View>
+
+            {/* 中部：微光提示画布 */}
+            <View style={localStyles.canvasWrapper}>
               <TextInput
-                style={localStyles.input}
-                placeholder="读过的会忘，留着的不会"
-                placeholderTextColor={THEME.textLight}
+                style={localStyles.canvasInput}
                 multiline
                 value={inputText}
                 onChangeText={setInputText}
+                selectionColor={THEME.textMain}
+                autoFocus={false}
+                placeholder="轻触记录..." // 极简的引导词
+                placeholderTextColor={THEME.textMain + '20'} // 极度微弱的透明度 (约12%)
               />
             </View>
 
-            <TouchableOpacity style={localStyles.extractBtn} onPress={handleManualSubmit} activeOpacity={0.6}>
-              <Text style={localStyles.extractBtnText}>存一条</Text>
-            </TouchableOpacity>
-            
-            <TouchableOpacity onPress={handleManualExtract} activeOpacity={0.6}>
-              <Text style={localStyles.extractHintLink}>从剪贴板提取</Text>
-            </TouchableOpacity>
+            {/* 底部：极简操作区 */}
+            <View style={localStyles.controlsArea}>
+              <TouchableOpacity onPress={handleManualExtract} activeOpacity={0.6} style={localStyles.linkBtn}>
+                <Text style={localStyles.extractHintLink}>从剪贴板提取</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity style={localStyles.extractBtn} onPress={handleManualSubmit} activeOpacity={0.7}>
+                <Text style={localStyles.extractBtnText}>存一条</Text>
+              </TouchableOpacity>
+            </View>
+
           </View>
         </TouchableWithoutFeedback>
       </KeyboardAvoidingView>
 
-      {/* 底部优雅滑出的嗅探卡片 */}
+      {/* 嗅探面板：美术馆展签 (保持原样) */}
       {detectedText && (
         <Animated.View 
           style={[
-            localStyles.sniffCard, 
+            localStyles.sniffPanel, 
             { transform: [{ translateY: slideAnim }], opacity: opacityAnim }
           ]}
         >
-          <Text style={localStyles.cardTitle}>发现新痕迹</Text>
-          <Text style={localStyles.cardText} numberOfLines={2}>{detectedText}</Text>
+          <View style={localStyles.placardHeader}>
+            <View style={localStyles.placardDot} />
+            <Text style={localStyles.cardTitle}>发现新痕迹</Text>
+          </View>
+          
+          <Text style={localStyles.cardText} numberOfLines={4}>{detectedText}</Text>
           
           <View style={localStyles.cardActions}>
-            <TouchableOpacity onPress={handleIgnore} style={localStyles.actionBtn} hitSlop={{top:10, bottom:10, left:10, right:10}}>
+            <TouchableOpacity 
+              onPress={handleIgnore} 
+              style={localStyles.actionBtn}
+              hitSlop={{ top: 20, bottom: 20, left: 20, right: 20 }}
+            >
               <Text style={localStyles.actionIgnore}>暂不</Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => executeSave(detectedText, true)} style={localStyles.actionBtn} hitSlop={{top:10, bottom:10, left:10, right:10}}>
+            
+            <TouchableOpacity 
+              onPress={() => executeSave(detectedText, true)} 
+              style={localStyles.actionBtnPrimary}
+              activeOpacity={0.8}
+            >
               <Text style={localStyles.actionSave}>收录</Text>
             </TouchableOpacity>
           </View>
@@ -201,87 +224,135 @@ export default function PasteScreen({
 }
 
 const localStyles = StyleSheet.create({
-  centerContainer: {
+  galleryContainer: {
     flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingBottom: 60,
-    paddingHorizontal: 24,
+    paddingTop: 60,
+    paddingHorizontal: 32,
+    justifyContent: 'space-between',
   },
-  inputContainer: {
-    width: "100%",
-    minHeight: 120,
-    maxHeight: 200,
-    marginBottom: 32,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: THEME.border,
-    backgroundColor: THEME.bg,
-    padding: 16,
+  
+  // --- 顶部：诗集引言区 ---
+  quoteHeader: {
+    marginTop: 10,
+    marginBottom: 40,
   },
-  input: {
-    flex: 1,
-    fontSize: 16,
+  quoteText: {
+    fontSize: 24,
     color: THEME.textMain,
-    lineHeight: 24,
-    textAlignVertical: 'top',
-  },
-  extractBtn: {
-    paddingVertical: 16,
-    paddingHorizontal: 48,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: THEME.textMain,
-    borderRadius: 0,
-    marginBottom: 24,
-  },
-  extractBtnText: {
-    fontSize: 16,
-    color: THEME.textMain,
+    fontWeight: '200',
     letterSpacing: 4,
-    fontWeight: '400',
+    lineHeight: 40,
+    opacity: 0.9,
+  },
+
+  // --- 中部：微光提示画布 ---
+  canvasWrapper: {
+    flex: 1,
+    // 增加一条极淡的底线，框定输入区域，暗示“这里是画布”
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: THEME.textMain + '15', 
+    marginBottom: 24, // 与底部操作区拉开距离
+  },
+  canvasInput: {
+    flex: 1,
+    fontSize: 18,
+    color: THEME.textMain,
+    lineHeight: 36,
+    fontWeight: '300',
+    textAlignVertical: 'top',
+    letterSpacing: 1,
+  },
+
+  // --- 底部：极简操作区 ---
+  controlsArea: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 16, // 稍微收紧，因为上面有了底线
+    marginBottom: Platform.OS === 'ios' ? 10 : 24,
+  },
+  linkBtn: {
+    paddingVertical: 8,
   },
   extractHintLink: {
-    fontSize: 12,
+    fontSize: 13,
     color: THEME.textLight,
     letterSpacing: 2,
     textDecorationLine: 'underline',
+    textDecorationColor: THEME.textLight + '50',
+  },
+  extractBtn: {
+    paddingVertical: 12,
+    paddingHorizontal: 32,
+    backgroundColor: THEME.textMain,
+    borderRadius: 0,
+  },
+  extractBtnText: {
+    fontSize: 14,
+    color: THEME.bg,
+    letterSpacing: 4,
+    fontWeight: '500',
   },
   
-  // 嗅探卡片
-  sniffCard: {
+  // --- 嗅探面板：美术馆展签 (Placard) ---
+  sniffPanel: {
     position: 'absolute',
-    bottom: 24,
-    left: 24,
-    right: 24,
+    bottom: 0,
+    left: 0,
+    right: 0,
     backgroundColor: THEME.bg,
-    padding: 24,
+    paddingTop: 40,
+    paddingHorizontal: 32,
+    paddingBottom: Platform.OS === 'ios' ? 56 : 40,
+    zIndex: 999,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 16,
-    elevation: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: THEME.border,
+    shadowOffset: { width: 0, height: -10 },
+    shadowOpacity: 0.04,
+    shadowRadius: 20,
+    elevation: 24,
+  },
+  placardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  placardDot: {
+    width: 4,
+    height: 4,
+    backgroundColor: THEME.textMain,
+    borderRadius: 2,
+    marginRight: 12,
   },
   cardTitle: {
-    fontSize: 12,
-    color: THEME.accent,
-    letterSpacing: 2,
-    marginBottom: 12,
+    fontSize: 11,
+    color: THEME.textLight,
+    letterSpacing: 4,
+    fontWeight: '600',
   },
   cardText: {
-    fontSize: 15,
-    color: THEME.textSub,
-    lineHeight: 24,
-    marginBottom: 24,
+    fontSize: 16,
+    color: THEME.textMain,
+    lineHeight: 32,
+    marginBottom: 40,
+    fontWeight: '300',
+    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
     fontStyle: 'italic',
   },
   cardActions: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
-    gap: 32,
+    alignItems: 'center',
+    gap: 24,
   },
   actionBtn: {
-    paddingVertical: 4,
+    paddingVertical: 12,
+  },
+  actionBtnPrimary: {
+    paddingVertical: 12,
+    paddingHorizontal: 32,
+    borderWidth: 1,
+    borderColor: THEME.textMain,
+    borderRadius: 0,
   },
   actionIgnore: {
     fontSize: 14,
@@ -291,7 +362,7 @@ const localStyles = StyleSheet.create({
   actionSave: {
     fontSize: 14,
     color: THEME.textMain,
-    letterSpacing: 2,
+    letterSpacing: 4,
     fontWeight: '500',
   },
 });

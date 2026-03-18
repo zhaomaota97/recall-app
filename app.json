@@ -1,13 +1,14 @@
 {
   "expo": {
-    "name": "recall-app",
+    "name": "留着",
     "slug": "recall-app",
+    "scheme": "recallapp",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "splash": {
-      "image": "./assets/splash-icon.png",
+      "image": "./assets/icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#ffffff"
     },
@@ -16,15 +17,37 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundColor": "#ffffff",
+        "foregroundImage": "./assets/icon.png",
+        "monochromeImage": "./assets/icon.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.zning1003.recallapp"
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/icon.png"
+    },
+    "plugins": [
+      "expo-quick-actions",
+      [
+        "expo-share-intent",
+        {
+          "ios": {
+            "bundleId": "com.huazhou.recall-app.ShareExtension"
+          }
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "77cc03b4-e84e-4547-a530-2a3292f753b4"
+      }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/77cc03b4-e84e-4547-a530-2a3292f753b4"
     }
   }
 }

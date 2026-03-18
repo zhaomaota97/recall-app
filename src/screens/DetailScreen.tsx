@@ -1,21 +1,43 @@
-import React from 'react';
-import { View, Text, TouchableOpacity, ScrollView } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, TouchableOpacity, ScrollView, BackHandler } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Clip } from '../types';
 import { s, THEME } from '../styles';
+import ShareModal from './ShareModal'; // 引入新建的分享组件
 
 export default function DetailScreen({ clip, onBack }: { clip: Clip; onBack: () => void }) {
+  const [shareVisible, setShareVisible] = useState(false); // 控制分享弹窗
   const p = clip.parsed || {};
   const extra = p.extra || {};
   const extraEntries = Object.entries(extra);
 
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      // 如果分享弹窗开着，按物理返回键先关弹窗，不退出页面
+      if (shareVisible) {
+        setShareVisible(false);
+        return true;
+      }
+      onBack();
+      return true; // 拦截默认行为
+    });
+    return () => subscription.remove();
+  }, [onBack, shareVisible]);
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: THEME.bg }} edges={['top']}>
-      <View style={s.detailHeader}>
+      {/* 头部：增加右侧分享按钮 */}
+      <View style={[s.detailHeader, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}>
         <TouchableOpacity onPress={onBack} style={s.backBtn} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
           <Text style={s.backBtnText}>收起</Text>
         </TouchableOpacity>
+        
+        {/* 分享按钮 */}
+        <TouchableOpacity onPress={() => setShareVisible(true)} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+          <Text style={[s.backBtnText, { fontWeight: '600' }]}>分享</Text>
+        </TouchableOpacity>
       </View>
+
       <ScrollView contentContainerStyle={s.detailBody} showsVerticalScrollIndicator={false}>
         <View style={s.detailMeta}>
           <Text style={s.detailType}>{p.type || '未卜'}</Text>
@@ -28,6 +50,7 @@ export default function DetailScreen({ clip, onBack }: { clip: Clip; onBack: () 
 
         <View style={s.divider} />
 
+        {/* 还原：关键字渲染 */}
         {!!p.keywords?.length && (
           <View style={s.detailSection}>
             <View style={s.kwContainer}>
@@ -38,6 +61,7 @@ export default function DetailScreen({ clip, onBack }: { clip: Clip; onBack: () 
           </View>
         )}
 
+        {/* 还原：附加信息 Extra 渲染 */}
         {extraEntries.length > 0 && (
           <View style={s.detailSection}>
             {extraEntries.map(([k, v]) => (
@@ -50,10 +74,17 @@ export default function DetailScreen({ clip, onBack }: { clip: Clip; onBack: () 
         )}
 
         <View style={s.detailSection}>
-          <Text style={s.sectionLabel}>原 典</Text>
+          <Text style={s.sectionLabel}>原始记录</Text>
           <Text style={s.rawText} selectable>{clip.raw_text}</Text>
         </View>
       </ScrollView>
+
+      {/* 挂载分享弹窗 */}
+      <ShareModal 
+        visible={shareVisible} 
+        onClose={() => setShareVisible(false)} 
+        clip={clip} 
+      />
     </SafeAreaView>
   );
 }

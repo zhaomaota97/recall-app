@@ -34,19 +34,23 @@ export const usePendingStore = create<PendingStore>((set) => ({
 interface ClipsStore {
   clips: Clip[];
   loaded: boolean;
+  searchKeyword: string;
   setClips: (clips: Clip[]) => void;
   prependClip: (clip: Clip) => void;
   removeClip: (id: string) => void;
+  setSearchKeyword: (kw: string) => void;
   reset: () => void;
 }
 
 export const useClipsStore = create<ClipsStore>((set) => ({
   clips: [],
   loaded: false,
+  searchKeyword: '',
   setClips: (clips) => set({ clips, loaded: true }),
   prependClip: (clip) => set((s) => ({ clips: [clip, ...s.clips] })),
   removeClip: (id) => set((s) => ({ clips: s.clips.filter((c) => c.id !== id) })),
-  reset: () => set({ clips: [], loaded: false }),
+  setSearchKeyword: (searchKeyword) => set({ searchKeyword }),
+  reset: () => set({ clips: [], loaded: false, searchKeyword: '' }),
 }));
 
 // ─── 新增：剪贴板记忆中枢 ─────────────────────────────────────────

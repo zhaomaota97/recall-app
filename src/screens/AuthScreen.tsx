@@ -38,7 +38,7 @@ export default function AuthScreen({ onLogin }: { onLogin: (user: any) => void }
       <View style={s.authWrap}>
         <View style={s.authHeader}>
           <Text style={s.authTitle}>Recall</Text>
-          <Text style={s.authSub}>{isLogin ? '留着，日后想起。' : '初次见面，请多关照。'}</Text>
+          <Text style={s.authSub}>{isLogin ? '读过的会忘，留着的不会。' : '初次见面，请多关照。'}</Text>
         </View>
 
         <View style={s.authForm}>

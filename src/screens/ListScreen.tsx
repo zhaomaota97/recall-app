@@ -13,16 +13,17 @@ export default function ListScreen({
   onDetail: (clip: Clip) => void;
   showToast: (m: string, t?: 'ok' | 'err') => void;
 }) {
-  const { clips, loaded, setClips, removeClip } = useClipsStore();
+  const { clips, loaded, searchKeyword, setClips, removeClip, setSearchKeyword } = useClipsStore();
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [keyword, setKeyword] = useState('');
+  const [keyword, setKeyword] = useState(searchKeyword);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
   const { pendingClips } = usePendingStore();
   const pendingList = Array.from(pendingClips.values());
 
   const loadClips = useCallback(async (kw = '', isRefresh = false) => {
+    setSearchKeyword(kw);
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     let query = sb.from('clips').select('*').order('created_at', { ascending: false });
@@ -47,7 +48,7 @@ export default function ListScreen({
       <View style={s.searchWrap}>
         <TextInput
           style={s.searchInput}
-          placeholder="搜搜"
+          placeholder={clips.length ? `从 ${clips.length} 条收录中搜索` : "暂无收录内容"}
           placeholderTextColor={THEME.textLight}
           value={keyword}
           onChangeText={setKeyword}
@@ -71,7 +72,7 @@ export default function ListScreen({
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={() => loadClips(keyword, true)} />
         }
-        ListEmptyComponent={!loading ? <Text style={s.emptyText}>此处尚无痕迹</Text> : null}
+        ListEmptyComponent={!loading ? <Text style={s.emptyText}>空空如也</Text> : null}
         renderItem={({ item }) => {
           if (item._pending) {
             const p = item as PendingClip;
