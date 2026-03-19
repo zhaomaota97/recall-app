@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { View, Text, TextInput, TouchableOpacity, FlatList, ActivityIndicator, Modal, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { sb } from '../supabase';
+import { sb, SUPABASE_URL } from '../supabase';
 import { usePendingStore, useClipsStore } from '../store';
 import { Clip, PendingClip } from '../types';
 import { s, THEME } from '../styles';
@@ -26,8 +26,40 @@ export default function ListScreen({
     setSearchKeyword(kw);
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
+
+    if (kw) {
+      // 有关键词：先尝试语义搜索，失败则降级到 ilike
+      try {
+        const { data: { session } } = await sb.auth.getSession();
+        if (!session) throw new Error('未登录');
+
+        const res = await fetch(`${SUPABASE_URL}/functions/v1/semantic-search`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({ query: kw }),
+        });
+        const result = await res.json();
+
+        if (isRefresh) setRefreshing(false);
+        else setLoading(false);
+
+        if (!res.ok) throw new Error(result.error);
+        setClips(result.clips as Clip[]);
+        return;
+      } catch (e: any) {
+        console.warn('语义搜索失败，降级到关键词搜索:', e.message);
+        // 降级：继续走下面的 ilike
+      }
+    }
+
+    // 无关键词 或 语义搜索降级：走普通查询
     let query = sb.from('clips').select('*').order('created_at', { ascending: false });
-    if (kw) query = query.ilike('parsed->>keywords', `%${kw}%`);
+    if (kw) query = query.or(
+      `raw_text.ilike.%${kw}%,parsed->>title.ilike.%${kw}%,parsed->>summary.ilike.%${kw}%,parsed->>keywords.ilike.%${kw}%`
+    );
     const { data, error } = await query;
     if (isRefresh) setRefreshing(false);
     else setLoading(false);
