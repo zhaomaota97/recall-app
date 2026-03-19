@@ -26,6 +26,7 @@ export default function App() {
   const [user, setUser] = useState<any>(null);
   const [detailClip, setDetailClip] = useState<Clip | null>(null);
   const { toast, show: showToast } = useToast();
+  const isRecovery = React.useRef(false);
 
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntent();
 
@@ -226,9 +227,13 @@ export default function App() {
 
     const { data: { subscription } } = sb.auth.onAuthStateChange((_event, session) => {
       if (_event === 'PASSWORD_RECOVERY') {
-        // 密码重置链接点击后走到这里，session 有效但需要用户设置新密码
+        isRecovery.current = true;
         setUser(session?.user ?? null);
         setScreen('resetPassword');
+        return;
+      }
+      if (_event === 'SIGNED_IN' && isRecovery.current) {
+        // 紧跟在 PASSWORD_RECOVERY 后面的 SIGNED_IN，忽略掉，不跳转主页
         return;
       }
       if (session?.user) { setUser(session.user); setScreen('paste'); }
@@ -277,7 +282,7 @@ export default function App() {
       case 'list':   return <ListScreen onDetail={handleDetail} showToast={showToast} />;
       case 'detail': return detailClip ? <DetailScreen clip={detailClip} onBack={() => setScreen('list')} showToast={showToast} /> : null;
       case 'me':     return <MeScreen user={user} onLogout={() => { setUser(null); setScreen('auth'); }} />;
-      case 'resetPassword': return <AuthScreen initialMode="reset" onLogin={(u) => { setUser(u); setScreen('paste'); }} onResetDone={() => setScreen('paste')} />;
+      case 'resetPassword': return <AuthScreen initialMode="reset" onLogin={(u) => { setUser(u); setScreen('paste'); }} onResetDone={() => { isRecovery.current = false; setScreen('paste'); }} />;
     }
   };
 
