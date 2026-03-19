@@ -20,7 +20,7 @@ export default function PasteScreen({
 }) {
   const { addPending, updateStatus, removePending } = usePendingStore();
   const { prependClip } = useClipsStore();
-  const { lastProcessedText, setLastProcessedText } = useClipboardStore();
+  const { lastProcessedText, setLastProcessedText, checkTrigger } = useClipboardStore();
 
   const [detectedText, setDetectedText] = useState<string | null>(null);
   const detectedTextRef = useRef<string | null>(null);
@@ -64,14 +64,18 @@ export default function PasteScreen({
   };
 
   useEffect(() => {
-    checkClipboard(); 
+    checkClipboard();
+  }, [checkTrigger]);
+
+  useEffect(() => {
+    checkClipboard();
     const subscription = AppState.addEventListener('change', (nextAppState) => {
       if (nextAppState === 'active') {
         checkClipboard();
       }
     });
     return () => subscription.remove();
-  }, [lastProcessedText]);
+  }, []);
 
   const executeSave = async (textToSave: string, isFromClipboard = true) => {
     const trimmed = textToSave.trim();

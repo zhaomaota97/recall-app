@@ -59,16 +59,20 @@ export const useClipsStore = create<ClipsStore>((set) => ({
 // ─── 新增：剪贴板记忆中枢 ─────────────────────────────────────────
 interface ClipboardStore {
   lastProcessedText: string | null;
+  checkTrigger: number;
   setLastProcessedText: (text: string) => void;
+  triggerCheck: () => void;
   init: () => Promise<void>;
 }
 
 export const useClipboardStore = create<ClipboardStore>((set) => ({
   lastProcessedText: null,
+  checkTrigger: 0,
   setLastProcessedText: (text) => {
     set({ lastProcessedText: text });
     SecureStore.setItemAsync(CLIPBOARD_SEEN_KEY, text).catch(() => {});
   },
+  triggerCheck: () => set((s) => ({ checkTrigger: s.checkTrigger + 1 })),
   init: async () => {
     try {
       const stored = await SecureStore.getItemAsync(CLIPBOARD_SEEN_KEY);

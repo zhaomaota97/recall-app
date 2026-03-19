@@ -193,13 +193,18 @@ export default function App() {
   // 全局的 AppState 监听，主要处理前后台切换时，如有新剪贴板痕迹，自动跳转到 PasteScreen 触发弹出
   useEffect(() => {
     const handleAppStateChange = async (nextAppState: AppStateStatus) => {
-      if (nextAppState === 'active' && user && screen !== 'auth' && screen !== 'paste') {
+      if (nextAppState === 'active' && user && screen !== 'auth') {
         try {
           const text = await Clipboard.getStringAsync();
           const trimmed = text?.trim();
           const lastProcessed = useClipboardStore.getState().lastProcessedText;
           if (trimmed && trimmed !== lastProcessed) {
-            setScreen('paste');
+            if (screen === 'paste') {
+              // 已在记录页：通过更新 store 触发 PasteScreen 内部重新检测
+              useClipboardStore.getState().triggerCheck();
+            } else {
+              setScreen('paste');
+            }
           }
         } catch (e) {
           console.log('获取剪贴板失败', e);
