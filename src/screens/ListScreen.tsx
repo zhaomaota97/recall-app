@@ -46,9 +46,13 @@ export default function ListScreen({
         if (isRefresh) setRefreshing(false);
         else setLoading(false);
 
-        if (!res.ok) throw new Error(result.error);
-        setClips(result.clips as Clip[]);
-        return;
+        if (!res.ok) throw new Error(result.error || JSON.stringify(result));
+        if (result.clips && result.clips.length > 0) {
+          setClips(result.clips as Clip[]);
+          return;
+        }
+        // 语义搜索无结果，降级到 ilike
+        throw new Error('语义搜索无结果，降级');
       } catch (e: any) {
         console.warn('语义搜索失败，降级到关键词搜索:', e.message);
         // 降级：继续走下面的 ilike
