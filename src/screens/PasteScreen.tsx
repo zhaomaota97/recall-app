@@ -28,6 +28,7 @@ export default function PasteScreen({
   
   const slideAnim = useRef(new Animated.Value(300)).current; 
   const opacityAnim = useRef(new Animated.Value(0)).current;
+  const isHidingRef = useRef(false);
 
   useEffect(() => {
     detectedTextRef.current = detectedText;
@@ -43,6 +44,7 @@ export default function PasteScreen({
   }, []);
 
   const showCard = (text: string) => {
+    isHidingRef.current = false;
     setDetectedText(text);
     Animated.parallel([
       Animated.spring(slideAnim, { toValue: 0, friction: 9, tension: 35, useNativeDriver: true }),
@@ -117,10 +119,11 @@ export default function PasteScreen({
   };
 
   const hideCard = () => {
+    isHidingRef.current = true;
     Animated.parallel([
       Animated.timing(slideAnim, { toValue: 300, duration: 300, useNativeDriver: true }),
       Animated.timing(opacityAnim, { toValue: 0, duration: 250, useNativeDriver: true })
-    ]).start(() => setDetectedText(null));
+    ]).start(() => { if (isHidingRef.current) setDetectedText(null); });
   };
 
   const handleIgnore = () => {
