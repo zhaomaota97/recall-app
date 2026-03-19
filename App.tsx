@@ -172,34 +172,33 @@ export default function App() {
     }
 
     const handleDeepLink = async (url: string | null) => {
-      console.log('[DeepLink] received url:', url);
-      showToast(`URL: ${url ? url.slice(0, 40) : 'null'}`, 'ok');
       if (!url) return;
 
       const parsed = ExpoLinking.parse(url);
+
+      // PKCE flow：code 在 query params 里
       const code = parsed.queryParams?.code as string | undefined;
       if (code) {
-        showToast('PKCE code found, exchanging...', 'ok');
-        const { error } = await sb.auth.exchangeCodeForSession(code).catch(e => ({ error: e }));
-        if (error) showToast('PKCE error: ' + error.message, 'err');
-        else showToast('PKCE exchange success!', 'ok');
+        await sb.auth.exchangeCodeForSession(code).catch(e => console.log('[DeepLink] PKCE error:', e));
         return;
       }
 
+      // Implicit flow：access_token / refresh_token 在 hash 里
       const hashIndex = url.indexOf('#');
       if (hashIndex !== -1) {
         const params = Object.fromEntries(new URLSearchParams(url.slice(hashIndex + 1)));
-        showToast('hash keys: ' + Object.keys(params).join(','), 'ok');
         if (params.access_token && params.refresh_token) {
           const { error } = await sb.auth.setSession({
             access_token: params.access_token,
             refresh_token: params.refresh_token,
           });
-          if (error) showToast('Implicit error: ' + error.message, 'err');
-          else showToast('Implicit success!', 'ok');
+          if (!error && params.type === 'recovery') {
+            // Implicit flow 下 PASSWORD_RECOVERY 事件不触发，手动处理
+            isRecovery.current = true;
+            setUser((await sb.auth.getUser()).data.user);
+            setScreen('resetPassword');
+          }
         }
-      } else {
-        showToast('no code, no hash', 'err');
       }
     };
 
