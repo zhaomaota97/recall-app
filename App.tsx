@@ -1,5 +1,6 @@
 ﻿import React, { useEffect, useState } from 'react';
-import { View, StatusBar, BackHandler, Platform, AppState, AppStateStatus } from 'react-native';
+import { View, StatusBar, BackHandler, Platform, AppState, AppStateStatus, Linking } from 'react-native';
+import * as ExpoLinking from 'expo-linking';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as Updates from 'expo-updates';
 import * as QuickActions from 'expo-quick-actions';
@@ -169,25 +170,71 @@ export default function App() {
       }
     }
 
+    const handleDeepLink = async (url: string | null) => {
+      console.log('[DeepLink] received url:', url);
+      showToast(`URL: ${url ? url.slice(0, 40) : 'null'}`, 'ok');
+      if (!url) return;
+
+      const parsed = ExpoLinking.parse(url);
+      const code = parsed.queryParams?.code as string | undefined;
+      if (code) {
+        showToast('PKCE code found, exchanging...', 'ok');
+        const { error } = await sb.auth.exchangeCodeForSession(code).catch(e => ({ error: e }));
+        if (error) showToast('PKCE error: ' + error.message, 'err');
+        else showToast('PKCE exchange success!', 'ok');
+        return;
+      }
+
+      const hashIndex = url.indexOf('#');
+      if (hashIndex !== -1) {
+        const params = Object.fromEntries(new URLSearchParams(url.slice(hashIndex + 1)));
+        showToast('hash keys: ' + Object.keys(params).join(','), 'ok');
+        if (params.access_token && params.refresh_token) {
+          const { error } = await sb.auth.setSession({
+            access_token: params.access_token,
+            refresh_token: params.refresh_token,
+          });
+          if (error) showToast('Implicit error: ' + error.message, 'err');
+          else showToast('Implicit success!', 'ok');
+        }
+      } else {
+        showToast('no code, no hash', 'err');
+      }
+    };
+
     const startup = async () => {
       // 第一步：从磁盘恢复「已见剪贴板」状态（~5ms），必须在 PasteScreen 挂载前完成
       await useClipboardStore.getState().init();
 
-      // 第二步：检查登录态（决定何时挂载 PasteScreen）
+      // 第二步：检查已有登录态（必须在 handleDeepLink 之前，否则 exchangeCodeForSession
+      // 建立 session 后，getSession 会把 resetPassword 页覆盖成 paste 页）
       const { data: { session } } = await sb.auth.getSession();
       if (session?.user) { setUser(session.user); setScreen('paste'); }
 
-      // 第三步：后台检查热更新，不阻塞界面
+      // 第三步：处理冷启动深链接（邮件验证 / 密码重置），结果由 onAuthStateChange 回调处理
+      const initialUrl = await Linking.getInitialURL();
+      await handleDeepLink(initialUrl);
+
+      // 第四步：后台检查热更新，不阻塞界面
       if (!__DEV__) checkUpdate();
     };
 
     startup();
 
+    // 热链接：App 已在前台时收到深链接
+    const linkingSub = Linking.addEventListener('url', ({ url }) => handleDeepLink(url));
+
     const { data: { subscription } } = sb.auth.onAuthStateChange((_event, session) => {
+      if (_event === 'PASSWORD_RECOVERY') {
+        // 密码重置链接点击后走到这里，session 有效但需要用户设置新密码
+        setUser(session?.user ?? null);
+        setScreen('resetPassword');
+        return;
+      }
       if (session?.user) { setUser(session.user); setScreen('paste'); }
       else { setUser(null); setScreen('auth'); useClipsStore.getState().reset(); }
     });
-    return () => subscription.unsubscribe();
+    return () => { subscription.unsubscribe(); linkingSub.remove(); };
   }, []);
 
   // 全局的 AppState 监听，主要处理前后台切换时，如有新剪贴板痕迹，自动跳转到 PasteScreen 触发弹出
@@ -199,6 +246,7 @@ export default function App() {
           const trimmed = text?.trim();
           const lastProcessed = useClipboardStore.getState().lastProcessedText;
           if (trimmed && trimmed !== lastProcessed) {
+            console.log('[AppState] 新内容检测 screen:', screen, 'trimmed:', trimmed?.slice(0, 20), 'lastProcessed:', lastProcessed?.slice(0, 20));
             if (screen === 'paste') {
               // 已在记录页：通过更新 store 触发 PasteScreen 内部重新检测
               useClipboardStore.getState().triggerCheck();
@@ -229,6 +277,7 @@ export default function App() {
       case 'list':   return <ListScreen onDetail={handleDetail} showToast={showToast} />;
       case 'detail': return detailClip ? <DetailScreen clip={detailClip} onBack={() => setScreen('list')} showToast={showToast} /> : null;
       case 'me':     return <MeScreen user={user} onLogout={() => { setUser(null); setScreen('auth'); }} />;
+      case 'resetPassword': return <AuthScreen initialMode="reset" onLogin={(u) => { setUser(u); setScreen('paste'); }} onResetDone={() => setScreen('paste')} />;
     }
   };
 

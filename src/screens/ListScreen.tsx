@@ -117,7 +117,7 @@ export default function ListScreen({
               <View style={[s.listItem, isErr ? {} : s.cardPending]}>
                 <View style={s.listMeta}>
                   <Text style={[s.listType, isErr && { color: THEME.accent }]}>
-                    {isErr ? '未能收好' : p.status === 'saving' ? '正在落笔...' : '正在解读...'}
+                    {isErr ? '未能收录' : p.status === 'saving' ? '正在记录...' : '正在解读...'}
                   </Text>
                   {isErr && (
                     <>

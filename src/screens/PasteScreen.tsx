@@ -56,8 +56,9 @@ export default function PasteScreen({
     try {
       const text = await Clipboard.getStringAsync();
       const trimmed = text?.trim();
-      
-      if (trimmed && trimmed !== useClipboardStore.getState().lastProcessedText) {
+      const last = useClipboardStore.getState().lastProcessedText;
+      console.log('[checkClipboard] trimmed:', trimmed?.slice(0, 20), 'last:', last?.slice(0, 20));
+      if (trimmed && trimmed !== last) {
         showCard(trimmed);
       }
     } catch (e) {

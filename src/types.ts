@@ -1,4 +1,4 @@
-export type ScreenType = 'auth' | 'paste' | 'list' | 'detail' | 'me';
+export type ScreenType = 'auth' | 'paste' | 'list' | 'detail' | 'me' | 'resetPassword';
 export type PendingStatus = 'parsing' | 'saving' | 'error';
 
 export interface ParsedClip {
