@@ -19,7 +19,7 @@ export default function ListScreen({
   const [keyword, setKeyword] = useState(searchKeyword);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
-  const { pendingClips } = usePendingStore();
+  const { pendingClips, removePending, updateStatus } = usePendingStore();
   const pendingList = Array.from(pendingClips.values());
 
   const loadClips = useCallback(async (kw = '', isRefresh = false) => {
@@ -101,7 +101,7 @@ export default function ListScreen({
       {loading && <ActivityIndicator style={{ marginTop: 24 }} color={THEME.textMain} />}
 
       <FlatList
-        data={[...pendingList.map(p => ({ _pending: true, ...p })), ...clips] as any[]}
+        data={[...(keyword ? [] : pendingList.map(p => ({ _pending: true, ...p }))), ...clips] as any[]}
         keyExtractor={(item) => item.tempId ?? item.id}
         contentContainerStyle={s.listContainer}
         showsVerticalScrollIndicator={false}
@@ -114,10 +114,49 @@ export default function ListScreen({
             const p = item as PendingClip;
             const isErr = p.status === 'error';
             return (
-              <View style={[s.listItem, s.cardPending]}>
-                <Text style={s.pendingStatusText}>
-                  {isErr ? `未能收好: ${p.error}` : p.status === 'saving' ? '正在落笔...' : '正在解读...'}
-                </Text>
+              <View style={[s.listItem, isErr ? {} : s.cardPending]}>
+                <View style={s.listMeta}>
+                  <Text style={[s.listType, isErr && { color: THEME.accent }]}>
+                    {isErr ? '未能收好' : p.status === 'saving' ? '正在落笔...' : '正在解读...'}
+                  </Text>
+                  {isErr && (
+                    <>
+                      <TouchableOpacity
+                        onPress={() => {
+                          updateStatus(p.tempId, 'parsing');
+                          // 触发重新保存：直接调用与 executeSave 等效的逻辑
+                          (async () => {
+                            try {
+                              const { data: { session } } = await sb.auth.getSession();
+                              if (!session) return;
+                              updateStatus(p.tempId, 'saving');
+                              const res = await fetch(`${SUPABASE_URL}/functions/v1/parse-and-save`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
+                                body: JSON.stringify({ text: p.rawText }),
+                              });
+                              const result = await res.json();
+                              if (!res.ok) throw new Error(result.error || '请求失败');
+                              removePending(p.tempId);
+                              if (result.clip) useClipsStore.getState().prependClip(result.clip);
+                            } catch (e: any) {
+                              updateStatus(p.tempId, 'error', e.message);
+                            }
+                          })();
+                        }}
+                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                      >
+                        <Text style={[s.deleteBtnText, { color: THEME.textSub }]}>重 试</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => removePending(p.tempId)}
+                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                      >
+                        <Text style={s.deleteBtnText}>删 除</Text>
+                      </TouchableOpacity>
+                    </>
+                  )}
+                </View>
                 <Text style={s.listSummary} numberOfLines={2}>{p.rawText}</Text>
               </View>
             );

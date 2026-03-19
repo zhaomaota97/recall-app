@@ -8,7 +8,7 @@ import { ScreenType } from '../types';
 export default function BottomNav({ active, onChange }: { active: ScreenType; onChange: (screen: ScreenType) => void }) {
   const insets = useSafeAreaInsets();
   const { pendingClips } = usePendingStore();
-  const pendingCount = pendingClips.size;
+  const pendingCount = Array.from(pendingClips.values()).filter(p => p.status !== 'error').length;
   const tabs: { screen: ScreenType; label: string }[] = [
     { screen: 'paste', label: '记录' },
     { screen: 'list', label: '查阅' },
