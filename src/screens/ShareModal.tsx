@@ -250,12 +250,14 @@ const styles = StyleSheet.create({
   previewScroll: {
     flexShrink: 1,
     marginBottom: 20,
-    marginTop: 40,
+    marginTop: 80,
   },
   previewContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingBottom: 8,
+    paddingVertical: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.15,
