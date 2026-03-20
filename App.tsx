@@ -203,13 +203,14 @@ export default function App() {
     };
 
     const startup = async () => {
-      // 第一步：从磁盘恢复「已见剪贴板」状态（~5ms），必须在 PasteScreen 挂载前完成
-      await useClipboardStore.getState().init();
-
-      // 第二步：检查已有登录态（必须在 handleDeepLink 之前，否则 exchangeCodeForSession
+      // 第一步：检查本地缓存 session，有就直接进首页，过期由 onAuthStateChange 踢回登录
+      // （必须在 handleDeepLink 之前，否则 exchangeCodeForSession
       // 建立 session 后，getSession 会把 resetPassword 页覆盖成 paste 页）
       const { data: { session } } = await sb.auth.getSession();
       if (session?.user) { setUser(session.user); setScreen('paste'); }
+
+      // 第二步：从磁盘恢复「已见剪贴板」状态，不阻塞首页显示
+      useClipboardStore.getState().init();
 
       // 第三步：处理冷启动深链接（邮件验证 / 密码重置），结果由 onAuthStateChange 回调处理
       const initialUrl = await Linking.getInitialURL();

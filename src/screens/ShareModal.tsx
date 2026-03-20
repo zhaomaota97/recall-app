@@ -1,20 +1,67 @@
-import React, { useRef } from 'react';
-import { View, Text, TouchableOpacity, Modal, StyleSheet, Dimensions, Alert, Platform } from 'react-native';
+﻿import React, { useRef, useState, useEffect } from 'react';
+import { View, Text, TouchableOpacity, Modal, StyleSheet, Dimensions, ScrollView, Platform, LayoutAnimation, UIManager, PanResponder, Animated } from 'react-native';
 import ViewShot from 'react-native-view-shot';
 import * as MediaLibrary from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
-import { Feather, FontAwesome, Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Clip } from '../types';
 import { Toast, useToast } from '../components/Toast';
+
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 
 const { width } = Dimensions.get('window');
 
 export default function ShareModal({ visible, onClose, clip }: { visible: boolean, onClose: () => void, clip: Clip }) {
+  const insets = useSafeAreaInsets();
   const { toast: localToast, show: showToast } = useToast();
   const viewShotRef = useRef<ViewShot>(null);
+
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const panY = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (visible) {
+      panY.setValue(0);
+      fadeAnim.setValue(0);
+      Animated.timing(fadeAnim, { toValue: 1, duration: 250, useNativeDriver: true }).start();
+    }
+  }, [visible]);
+
+  const handleClose = () => {
+    Animated.timing(fadeAnim, { toValue: 0, duration: 200, useNativeDriver: true }).start(() => {
+      onClose();
+    });
+  };
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, gestureState) => gestureState.dy > 0,
+      onPanResponderMove: (_, gestureState) => {
+        if (gestureState.dy > 0) panY.setValue(gestureState.dy);
+      },
+      onPanResponderRelease: (_, gestureState) => {
+        if (gestureState.dy > 100 || gestureState.vy > 1.5) {
+          Animated.timing(fadeAnim, { toValue: 0, duration: 200, useNativeDriver: true }).start(() => {
+            onClose();
+          });
+        } else {
+          Animated.spring(panY, {
+            toValue: 0,
+            bounciness: 10,
+            useNativeDriver: false
+          }).start();
+        }
+      }
+    })
+  ).current;
+
+  const [mode, setMode] = useState<'text-only' | 'full'>('text-only');
   const p = clip.parsed || {};
 
-  // 捕获图片
   const captureImage = async () => {
     if (viewShotRef.current && viewShotRef.current.capture) {
       return await viewShotRef.current.capture();
@@ -22,22 +69,16 @@ export default function ShareModal({ visible, onClose, clip }: { visible: boolea
     return null;
   };
 
-  // 保存到相册
   const handleSaveToAlbum = async () => {
     try {
       const uri = await captureImage();
       if (uri) {
-        // 请求“仅写入(writeOnly)”权限，避免触发iOS读取相册修改的打断弹窗
         const { status } = await MediaLibrary.requestPermissionsAsync(true);
         if (status !== 'granted') {
           showToast('保存失败，需相册权限', 'err');
           return;
         }
-
-        // 直接用 saveToLibraryAsync 存入相册（Android/iOS通用且不强制新建此App的相册文件夹导致弹窗）
         await MediaLibrary.saveToLibraryAsync(uri);
-        
-        // 移除自动关闭：onClose(); 
         showToast('图片已保存', 'saved');
       }
     } catch (error) {
@@ -45,8 +86,7 @@ export default function ShareModal({ visible, onClose, clip }: { visible: boolea
     }
   };
 
-  // 调起系统分享面板（支持包含图片的安全传递给微信）
-  const handleShareImage = async (target: 'friend' | 'moments') => {
+  const handleShareImage = async () => {
     try {
       const uri = await captureImage();
       if (uri) {
@@ -57,7 +97,7 @@ export default function ShareModal({ visible, onClose, clip }: { visible: boolea
             mimeType: 'image/png',
             UTI: 'public.png'
           });
-          onClose(); // 唤起成功后可以把分享菜单顺带关掉
+          handleClose(); 
         } else {
           showToast('当前设备不支持分享', 'err');
         }
@@ -68,76 +108,135 @@ export default function ShareModal({ visible, onClose, clip }: { visible: boolea
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
-      <View style={styles.overlay}>
-        {/* 点击空白处关闭 */}
-        <TouchableOpacity style={StyleSheet.absoluteFill} onPress={onClose} activeOpacity={1} />
+    <Modal visible={visible} animationType="none" transparent onRequestClose={handleClose}>
+      <Animated.View style={[styles.overlay, { opacity: fadeAnim }]}>
+        <TouchableOpacity style={StyleSheet.absoluteFill} onPress={handleClose} activeOpacity={1} />
 
-        {/* 预览区域：使用 ViewShot 包裹 */}
-        <View style={styles.previewContainer}>
+        <ScrollView
+          style={styles.previewScroll}
+          contentContainerStyle={styles.previewContent}
+          showsVerticalScrollIndicator={false}
+        >
           <ViewShot ref={viewShotRef} options={{ format: 'png', quality: 1 }}>
             <View style={styles.card}>
-              {/* 装饰引号 */}
-              <Text style={styles.quoteMark}>“</Text>
-              
-              {/* 核心原典内容 */}
-              <Text style={styles.rawText} numberOfLines={10}>
-                {clip.raw_text}
-              </Text>
-              
-              <View style={styles.cardDivider} />
-              
-              {/* 底部来源与品牌信息 */}
-              <View style={styles.cardFooter}>
-                <View style={styles.sourceInfo}>
-                  <Text style={styles.titleText}>《{p.title || '无题'}》</Text>
-                  <Text style={styles.dateText}>
-                    {new Date(clip.created_at).toLocaleDateString('zh-CN').replace(/\//g, '.')}
-                  </Text>
-                </View>
-                {/* 这里可以放你的 App Logo 或者二维码 */}
-                <View style={styles.brandBox}>
-                  <Text style={styles.brandText}>来自留着App</Text>
-                </View>
-              </View>
+              {mode === 'full' ? (
+                <>
+                  <View style={styles.fullMeta}>
+                    <Text style={styles.fullType}>{p.type || '未分类'}</Text>
+                    <Text style={styles.fullDate}>{new Date(clip.created_at).toLocaleDateString('zh-CN').replace(/\//g, '.')}</Text>
+                  </View>
+                  
+                  <Text style={styles.fullTitle}>{p.title || '无题'}</Text>
+
+                  {!!p.summary && <Text style={styles.fullSummary}>{p.summary}</Text>}
+
+                  {!!p.keywords?.length && (
+                    <View style={styles.fullSection}>
+                      <View style={styles.fullKwContainer}>
+                        {p.keywords.map((k, i) => (
+                          <Text key={i} style={styles.fullKwText}>{k}</Text>
+                        ))}
+                      </View>
+                    </View>
+                  )}
+
+                  {Object.entries(p.extra || {}).length > 0 && (
+                    <View style={styles.fullSection}>
+                      {Object.entries(p.extra!).map(([k, v]) => (
+                        <View key={k} style={styles.fullExtraRow}>
+                          <Text style={styles.fullExtraKey}>{k}</Text>
+                          <Text style={styles.fullExtraVal}>{Array.isArray(v) ? v.join(' / ') : String(v)}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+
+                  <View style={styles.fullDivider} />
+
+                  <View style={styles.fullSection}>
+                    <Text style={styles.fullSectionLabel}>原始记录</Text>
+                    <Text style={styles.fullRawText}>{clip.raw_text}</Text>
+                  </View>
+
+                  <View style={styles.cardFooter}>
+                    <View style={styles.brandBox}>
+                      <Text style={styles.brandText}>留着 Recall</Text>
+                    </View>
+                  </View>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.quoteMark}>“</Text>
+                  
+                  <Text style={styles.rawText}>{clip.raw_text}</Text>
+                  
+                  <View style={styles.cardDivider} />
+                  
+                  <View style={styles.cardFooter}>
+                    <View style={styles.sourceInfo}>
+                      <Text style={styles.titleText}>《{p.title || '无题'}》</Text>
+                      <Text style={styles.dateText}>
+                        {new Date(clip.created_at).toLocaleDateString('zh-CN').replace(/\//g, '.')}
+                      </Text>
+                    </View>
+                    <View style={styles.brandBox}>
+                      <Text style={styles.brandText}>留着 Recall</Text>
+                    </View>
+                  </View>
+                </>
+              )}
             </View>
           </ViewShot>
-        </View>
+        </ScrollView>
 
-        {/* 底部操作栏 */}
-        <View style={styles.bottomSheet}>
-          <Text style={styles.sheetTitle}>分享这张卡片</Text>
+        <Animated.View 
+          style={[styles.bottomSheet, { paddingBottom: (insets.bottom || 0) + 20, transform: [{ translateY: panY }] }]}
+          {...panResponder.panHandlers}
+        >
+
+          <View style={styles.dragHandleContainer}>
+            <View style={styles.dragHandle} />
+          </View>
+          
           <View style={styles.actionRow}>
+            <TouchableOpacity
+              style={styles.actionBtn}
+              onPress={() => {
+                LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                setMode(mode === 'text-only' ? 'full' : 'text-only');
+              }}
+            >
+              <View style={styles.iconBox}>
+                <Ionicons name={mode === 'text-only' ? "color-palette" : "color-palette-outline"} size={24} color="#666" />
+              </View>
+              <Text style={styles.actionText}>{mode === 'text-only' ? '默认' : '仅原文'}</Text>
+            </TouchableOpacity>
+
             <TouchableOpacity style={styles.actionBtn} onPress={handleSaveToAlbum}>
               <View style={styles.iconBox}>
-                <Ionicons name="download-outline" size={26} color="#333" />
+                <Ionicons name="download" size={24} color="#666" />
               </View>
-              <Text style={styles.actionText}>保存图片</Text>
+              <Text style={styles.actionText}>保存到相册</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.actionBtn} onPress={() => handleShareImage('friend')}>
-              <View style={[styles.iconBox, { backgroundColor: '#E7F8ED' }]}>
-                <Ionicons name="logo-wechat" size={30} color="#07C160" />
+            <TouchableOpacity style={styles.actionBtn} onPress={handleShareImage}>
+              <View style={styles.iconBox}>
+                <Ionicons name="chatbubble-ellipses" size={24} color="#07C160" />
               </View>
-              <Text style={styles.actionText}>微信好友</Text>
+              <Text style={styles.actionText}>分享给朋友</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.actionBtn} onPress={() => handleShareImage('moments')}>
-              <View style={[styles.iconBox, { backgroundColor: '#E7F8ED' }]}>
-                <Ionicons name="aperture-outline" size={30} color="#07C160" />
+            <TouchableOpacity style={styles.actionBtn} onPress={handleShareImage}>
+              <View style={styles.iconBox}>
+                <Ionicons name="aperture" size={24} color="#E2A04A" />
               </View>
-              <Text style={styles.actionText}>朋友圈</Text>
+              <Text style={styles.actionText}>分享到朋友圈</Text>
             </TouchableOpacity>
           </View>
+        </Animated.View>
 
-          <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
-            <Text style={styles.cancelText}>取消</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Local Toast mounted inside Modal for visibility */}
         <Toast msg={localToast.msg} type={localToast.type} toastKey={localToast.key} />
-      </View>
+      </Animated.View>
     </Modal>
   );
 }
@@ -145,30 +244,120 @@ export default function ShareModal({ visible, onClose, clip }: { visible: boolea
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    backgroundColor: 'rgba(0,0,0,0.4)',
     justifyContent: 'flex-end',
   },
-  previewContainer: {
+  previewScroll: {
+    flexShrink: 1,
+    marginBottom: 20,
+    marginTop: 40,
+  },
+  previewContent: {
     alignItems: 'center',
-    marginBottom: 30,
+    paddingHorizontal: 20,
+    paddingBottom: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.15,
     shadowRadius: 20,
     elevation: 10,
   },
+  fullMeta: {
+    flexDirection: 'row',
+    gap: 16,
+    marginBottom: 16,
+    alignItems: 'center',
+  },
+  fullType: {
+    fontSize: 12,
+    color: '#8C4A4A',
+    fontWeight: '600',
+    letterSpacing: 2,
+  },
+  fullDate: {
+    fontSize: 12,
+    color: '#999',
+    letterSpacing: 1,
+  },
+  fullTitle: {
+    fontSize: 24,
+    color: '#222',
+    fontWeight: '400',
+    lineHeight: 34,
+    letterSpacing: 1,
+    marginBottom: 20,
+  },
+  fullSummary: {
+    fontSize: 15,
+    color: '#444',
+    lineHeight: 26,
+    letterSpacing: 0.5,
+    marginBottom: 20,
+  },
+  fullSection: {
+    marginBottom: 24,
+  },
+  fullKwContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  fullKwText: {
+    fontSize: 12,
+    color: '#666',
+    letterSpacing: 1,
+    backgroundColor: '#F0EDE5',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
+  fullExtraRow: {
+    flexDirection: 'row',
+    paddingVertical: 6,
+  },
+  fullExtraKey: {
+    width: '30%',
+    fontSize: 12,
+    color: '#999',
+    letterSpacing: 1,
+  },
+  fullExtraVal: {
+    flex: 1,
+    fontSize: 12,
+    color: '#444',
+    lineHeight: 18,
+  },
+  fullDivider: {
+    height: 1,
+    backgroundColor: '#EAE6DB',
+    marginBottom: 24,
+  },
+  fullSectionLabel: {
+    fontSize: 11,
+    color: '#999',
+    letterSpacing: 4,
+    marginBottom: 12,
+  },
+  fullRawText: {
+    fontSize: 14,
+    color: '#555',
+    lineHeight: 26,
+    letterSpacing: 0.5,
+  },
   card: {
     width: width * 0.85,
-    backgroundColor: '#FDFCF8', // 带有纸张质感的米白色
+    backgroundColor: '#FDFCF8',
     padding: 30,
     borderRadius: 16,
+    overflow: 'hidden',
   },
   quoteMark: {
     fontSize: 60,
     color: '#E0DCD0',
-    fontFamily: 'Georgia', // 推荐使用衬线体
+    fontFamily: 'Georgia',
     lineHeight: 60,
-    marginBottom: -20, // 让文字稍微嵌入引号
+    marginBottom: -20,
   },
   rawText: {
     fontSize: 17,
@@ -212,25 +401,28 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: '#999',
   },
-  
-  // 底部操作栏样式
   bottomSheet: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F7F7F7',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
-    paddingVertical: 24,
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
   },
-  sheetTitle: {
-    fontSize: 14,
-    color: '#888',
-    textAlign: 'center',
-    marginBottom: 20,
+  dragHandleContainer: {
+    alignItems: 'center',
+    paddingVertical: 12,
+    marginBottom: 8,
+  },
+  dragHandle: {
+    width: 36,
+    height: 4,
+    backgroundColor: '#DCDCDC',
+    borderRadius: 2,
   },
   actionRow: {
     flexDirection: 'row',
     justifyContent: 'space-around',
-    marginBottom: 30,
+    paddingHorizontal: 10,
+    marginTop: 10,
   },
   actionBtn: {
     alignItems: 'center',
@@ -238,24 +430,17 @@ const styles = StyleSheet.create({
   iconBox: {
     width: 56,
     height: 56,
-    borderRadius: 16,
-    backgroundColor: '#F3F3F3',
+    borderRadius: 28,
+    backgroundColor: '#FFFFFF',
     marginBottom: 10,
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#EFEFEF',
   },
   actionText: {
     fontSize: 12,
-    color: '#333',
+    color: '#666',
   },
-  cancelBtn: {
-    alignItems: 'center',
-    paddingVertical: 15,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#EEE',
-  },
-  cancelText: {
-    fontSize: 16,
-    color: '#333',
-  },
+
 });

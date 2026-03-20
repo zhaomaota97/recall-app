@@ -19,7 +19,13 @@ export function Toast({ msg, type, toastKey, onPress }: { msg: string; type: str
   const [isActive, setIsActive] = useState(false);
 
   useEffect(() => {
-    if (!msg) return;
+    if (!msg) {
+      // 消息被清空（如点击后手动 dismiss），立即淡出
+      Animated.timing(opacity, { toValue: 0, duration: 200, useNativeDriver: true }).start(() => {
+        setIsActive(false);
+      });
+      return;
+    }
     
     setIsActive(true); // 动画开始，允许触摸
     opacity.setValue(0);
@@ -29,7 +35,7 @@ export function Toast({ msg, type, toastKey, onPress }: { msg: string; type: str
       Animated.delay(2000),
       Animated.timing(opacity, { toValue: 0, duration: 400, useNativeDriver: true }),
     ]).start(({ finished }) => {
-      // 动画结束，关闭触摸权限，让手指能穿透它点到下面的按�?
+      // 动画结束，关闭触摸权限，让手指能穿透它点到下面的按�?
       if (finished) {
         setIsActive(false);
       }
@@ -40,7 +46,7 @@ export function Toast({ msg, type, toastKey, onPress }: { msg: string; type: str
     <Animated.View
       style={[
         s.toast,
-        { paddingHorizontal: 0, paddingVertical: 0 }, // �Ƴ���� padding
+        { paddingHorizontal: 0, paddingVertical: 0 }, // �Ƴ���� padding
         type === 'err' && s.toastErr,
         type === 'saved' && {
           backgroundColor: '#ffffff',

@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+﻿import React, { useState, useCallback, useEffect } from 'react';
 import { View, Text, TextInput, TouchableOpacity, FlatList, ActivityIndicator, Modal, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { sb, SUPABASE_URL } from '../supabase';
@@ -23,12 +23,21 @@ export default function ListScreen({
   const pendingList = Array.from(pendingClips.values());
 
   const loadClips = useCallback(async (kw = '', isRefresh = false) => {
+    const safeKw = kw.trim();
     setSearchKeyword(kw);
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
 
-    if (kw) {
-      // 有关键词：先尝试语义搜索，失败则降级到 ilike
+    const filterGarbage = (clips: any[]) => {
+      if (!safeKw) return clips;
+      return clips.filter(c => {
+        const txt = c.raw_text || '';
+        const hasVocab = /[a-zA-Z0-9\u4e00-\u9fa5]/.test(txt);
+        return hasVocab || txt.trim().length > 2;
+      });
+    };
+
+    if (safeKw) {
       try {
         const { data: { session } } = await sb.auth.getSession();
         if (!session) throw new Error('未登录');
@@ -39,7 +48,7 @@ export default function ListScreen({
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${session.access_token}`,
           },
-          body: JSON.stringify({ query: kw }),
+          body: JSON.stringify({ query: safeKw }),
         });
         const result = await res.json();
 
@@ -48,27 +57,26 @@ export default function ListScreen({
 
         if (!res.ok) throw new Error(result.error || JSON.stringify(result));
         if (result.clips && result.clips.length > 0) {
-          setClips(result.clips as Clip[]);
+          setClips(filterGarbage(result.clips) as Clip[]);
           return;
         }
-        // 语义搜索无结果，降级到 ilike
         throw new Error('语义搜索无结果，降级');
       } catch (e: any) {
-        console.warn('语义搜索失败，降级到关键词搜索:', e.message);
-        // 降级：继续走下面的 ilike
+        console.warn('语义搜索失败，降级到关键词搜索', e.message);
       }
     }
 
-    // 无关键词 或 语义搜索降级：走普通查询
     let query = sb.from('clips').select('*').order('created_at', { ascending: false });
-    if (kw) query = query.or(
-      `raw_text.ilike.%${kw}%,parsed->>title.ilike.%${kw}%,parsed->>summary.ilike.%${kw}%,parsed->>keywords.ilike.%${kw}%`
-    );
+    if (safeKw) {
+      query = query.or(
+        `raw_text.ilike.%${safeKw}%,parsed->>title.ilike.%${safeKw}%,parsed->>summary.ilike.%${safeKw}%,parsed->>keywords.ilike.%${safeKw}%`
+      );
+    }
     const { data, error } = await query;
     if (isRefresh) setRefreshing(false);
     else setLoading(false);
     if (error) { showToast(error.message, 'err'); return; }
-    setClips(data as Clip[]);
+    setClips(filterGarbage(data || []) as Clip[]);
   }, []);
 
   useEffect(() => { if (!loaded) loadClips(); }, [loaded]);
@@ -208,3 +216,4 @@ export default function ListScreen({
     </SafeAreaView>
   );
 }
+

@@ -25,7 +25,7 @@ export default function DetailScreen({ clip, onBack, showToast }: { clip: Clip; 
   }, [onBack, shareVisible]);
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: THEME.bg }} edges={['top']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: THEME.bg }} edges={['top', 'bottom']}>
       {/* 头部：增加右侧分享按钮 */}
       <View style={[s.detailHeader, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}>
         <TouchableOpacity onPress={onBack} style={s.backBtn} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
@@ -38,7 +38,10 @@ export default function DetailScreen({ clip, onBack, showToast }: { clip: Clip; 
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={s.detailBody} showsVerticalScrollIndicator={false}>
+      <ScrollView 
+        contentContainerStyle={s.detailBody} 
+        showsVerticalScrollIndicator={false}
+      >
         <View style={s.detailMeta}>
           <Text style={s.detailType}>{p.type || '未卜'}</Text>
           <Text style={s.detailDate}>{new Date(clip.created_at).toLocaleString('zh-CN').replace(/\//g, '.')}</Text>
