@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, StatusBar, BackHandler, Platform, AppState, AppStateStatus, Linking } from 'react-native';
 import * as ExpoLinking from 'expo-linking';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -22,7 +22,7 @@ import DetailScreen from './src/screens/DetailScreen';
 import MeScreen from './src/screens/MeScreen';
 
 export default function App() {
-  const [screen, setScreen] = useState<ScreenType>('auth');
+  const [screen, setScreen] = useState<ScreenType>('paste'); // 默认进首页
   const [user, setUser] = useState<any>(null);
   const [detailClip, setDetailClip] = useState<Clip | null>(null);
   const { toast, show: showToast } = useToast();
@@ -203,20 +203,27 @@ export default function App() {
     };
 
     const startup = async () => {
-      // 第一步：检查本地缓存 session，有就直接进首页，过期由 onAuthStateChange 踢回登录
-      // （必须在 handleDeepLink 之前，否则 exchangeCodeForSession
-      // 建立 session 后，getSession 会把 resetPassword 页覆盖成 paste 页）
+      // 第一步：先恢复旧列表数据
+      await useClipsStore.getState().initCache();
+      
+      // 第二步：检查本地缓存 session，没有则踢回登录
       const { data: { session } } = await sb.auth.getSession();
-      if (session?.user) { setUser(session.user); setScreen('paste'); }
+      if (session?.user) { 
+        setUser(session.user); 
+        // 发现正常登录，保持在首页
+      } else {
+        // 未登录或失效，跳转到登录页
+        setScreen('auth');
+      }
 
-      // 第二步：从磁盘恢复「已见剪贴板」状态，不阻塞首页显示
+      // 第三步：从磁盘恢复「已见剪贴板」状态，不阻塞首页显示
       useClipboardStore.getState().init();
 
-      // 第三步：处理冷启动深链接（邮件验证 / 密码重置），结果由 onAuthStateChange 回调处理
+      // 第四步：处理冷启动深链接（邮件验证 / 密码重置），结果由 onAuthStateChange 回调处理
       const initialUrl = await Linking.getInitialURL();
       await handleDeepLink(initialUrl);
 
-      // 第四步：后台检查热更新，不阻塞界面
+      // 第五步：后台检查热更新，不阻塞界面
       if (!__DEV__) checkUpdate();
     };
 

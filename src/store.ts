@@ -34,6 +34,8 @@ export const usePendingStore = create<PendingStore>((set) => ({
     }),
 }));
 
+const CLIPS_CACHE_KEY = 'clips_app_cache';
+
 interface ClipsStore {
   clips: Clip[];
   loaded: boolean;
@@ -43,17 +45,48 @@ interface ClipsStore {
   removeClip: (id: string) => void;
   setSearchKeyword: (kw: string) => void;
   reset: () => void;
+  initCache: () => Promise<void>;
 }
 
 export const useClipsStore = create<ClipsStore>((set) => ({
   clips: [],
   loaded: false,
   searchKeyword: '',
-  setClips: (clips) => set({ clips, loaded: true }),
-  prependClip: (clip) => set((s) => ({ clips: [clip, ...s.clips] })),
-  removeClip: (id) => set((s) => ({ clips: s.clips.filter((c) => c.id !== id) })),
+  setClips: (clips) => {
+    set({ clips, loaded: true });
+    SecureStore.setItemAsync(CLIPS_CACHE_KEY, JSON.stringify(clips)).catch(() => {});
+  },
+  prependClip: (clip) => {
+    set((s) => {
+      const newClips = [clip, ...s.clips];
+      SecureStore.setItemAsync(CLIPS_CACHE_KEY, JSON.stringify(newClips)).catch(() => {});
+      return { clips: newClips };
+    });
+  },
+  removeClip: (id) => {
+    set((s) => {
+      const newClips = s.clips.filter((c) => c.id !== id);
+      SecureStore.setItemAsync(CLIPS_CACHE_KEY, JSON.stringify(newClips)).catch(() => {});
+      return { clips: newClips };
+    });
+  },
   setSearchKeyword: (searchKeyword) => set({ searchKeyword }),
-  reset: () => set({ clips: [], loaded: false, searchKeyword: '' }),
+  reset: () => {
+    set({ clips: [], loaded: false, searchKeyword: '' });
+    SecureStore.deleteItemAsync(CLIPS_CACHE_KEY).catch(() => {});
+  },
+  initCache: async () => {
+    try {
+      if (useClipsStore.getState().loaded) return;
+      const stored = await SecureStore.getItemAsync(CLIPS_CACHE_KEY);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) {
+          set({ clips: parsed });
+        }
+      }
+    } catch {}
+  },
 }));
 
 // ─── 新增：剪贴板记忆中枢 ─────────────────────────────────────────
