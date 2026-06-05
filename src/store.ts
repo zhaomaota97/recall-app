@@ -3,13 +3,20 @@ import * as SecureStore from 'expo-secure-store';
 import { Clip, PendingClip, PendingStatus } from './types';
 
 const CLIPBOARD_SEEN_KEY = 'clipboard_last_seen';
+const PENDING_CACHE_KEY = 'pending_clips_cache';
 
 interface PendingStore {
   pendingClips: Map<string, PendingClip>;
   addPending: (tempId: string, rawText: string) => void;
   updateStatus: (tempId: string, status: PendingStatus, error?: string) => void;
   removePending: (tempId: string) => void;
+  initPending: () => Promise<void>;
 }
+
+// 把待办收录队列持久化到磁盘：App 被杀后，下次启动仍能恢复并续传未完成的保存，避免丢数据
+const persistPending = (m: Map<string, PendingClip>) => {
+  SecureStore.setItemAsync(PENDING_CACHE_KEY, JSON.stringify(Array.from(m.values()))).catch(() => {});
+};
 
 export const usePendingStore = create<PendingStore>((set) => ({
   pendingClips: new Map(),
@@ -17,6 +24,7 @@ export const usePendingStore = create<PendingStore>((set) => ({
     set((s) => {
       const m = new Map(s.pendingClips);
       m.set(tempId, { tempId, rawText, status: 'parsing' });
+      persistPending(m);
       return { pendingClips: m };
     }),
   updateStatus: (tempId, status, error) =>
@@ -24,14 +32,28 @@ export const usePendingStore = create<PendingStore>((set) => ({
       const m = new Map(s.pendingClips);
       const item = m.get(tempId);
       if (item) m.set(tempId, { ...item, status, error });
+      persistPending(m);
       return { pendingClips: m };
     }),
   removePending: (tempId) =>
     set((s) => {
       const m = new Map(s.pendingClips);
       m.delete(tempId);
+      persistPending(m);
       return { pendingClips: m };
     }),
+  initPending: async () => {
+    try {
+      const stored = await SecureStore.getItemAsync(PENDING_CACHE_KEY);
+      if (!stored) return;
+      const arr = JSON.parse(stored);
+      if (Array.isArray(arr)) {
+        const m = new Map<string, PendingClip>();
+        arr.forEach((it: PendingClip) => { if (it?.tempId) m.set(it.tempId, it); });
+        set({ pendingClips: m });
+      }
+    } catch {}
+  },
 }));
 
 const CLIPS_CACHE_KEY = 'clips_app_cache';

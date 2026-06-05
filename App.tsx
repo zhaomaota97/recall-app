@@ -10,6 +10,7 @@ import * as Clipboard from 'expo-clipboard';
 
 import { sb, SUPABASE_URL } from './src/supabase';
 import { useClipsStore, usePendingStore, useClipboardStore } from './src/store';
+import { resumePendingSaves } from './src/saveClip';
 import { THEME } from './src/styles';
 import { ScreenType, Clip } from './src/types';
 
@@ -203,15 +204,18 @@ export default function App() {
     };
 
     const startup = async () => {
-      // 第一步：先恢复旧列表数据
+      // 第一步：先恢复旧列表数据 + 上次未完成的待办收录队列
       await useClipsStore.getState().initCache();
-      
+      await usePendingStore.getState().initPending();
+
       // 第二步：乐观登录判断。本地有会话就直接进首页（即使 access_token 已过期，
       // autoRefreshToken 会在后台刷新），数据本就是用户自己的；只有彻底没有会话
       //（首次安装 / 从未登录 / 已登出）才去登录页。这是初始登录态的唯一权威判断。
       const { data: { session } } = await sb.auth.getSession();
       if (session?.user) {
         setUser(session.user);
+        // 续传上次被中断（App 被杀）的收录保存，避免分享/快捷收录时丢数据
+        resumePendingSaves();
       } else {
         setScreen('auth');
       }
