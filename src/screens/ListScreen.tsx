@@ -13,7 +13,7 @@ export default function ListScreen({
   onDetail: (clip: Clip) => void;
   showToast: (m: string, t?: 'ok' | 'err') => void;
 }) {
-  const { clips, loaded, searchKeyword, setClips, removeClip, setSearchKeyword } = useClipsStore();
+  const { clips, searchKeyword, setClips, removeClip, setSearchKeyword } = useClipsStore();
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [keyword, setKeyword] = useState(searchKeyword);
@@ -22,11 +22,15 @@ export default function ListScreen({
   const { pendingClips, removePending, updateStatus } = usePendingStore();
   const pendingList = Array.from(pendingClips.values());
 
-  const loadClips = useCallback(async (kw = '', isRefresh = false) => {
+  // mode：
+  //   'block'  - 全屏转圈（无缓存的首次加载、搜索、清空搜索等内容会整体替换的场景）
+  //   'refresh'- 下拉刷新控件
+  //   'silent' - 后台静默刷新，不显示任何加载指示（有缓存时进入页面的默认刷新）
+  const loadClips = useCallback(async (kw = '', mode: 'block' | 'refresh' | 'silent' = 'silent') => {
     const safeKw = kw.trim();
     setSearchKeyword(kw);
-    if (isRefresh) setRefreshing(true);
-    else setLoading(true);
+    if (mode === 'refresh') setRefreshing(true);
+    else if (mode === 'block') setLoading(true);
 
     const filterGarbage = (clips: any[]) => {
       if (!safeKw) return clips;
@@ -52,8 +56,8 @@ export default function ListScreen({
         });
         const result = await res.json();
 
-        if (isRefresh) setRefreshing(false);
-        else setLoading(false);
+        setRefreshing(false);
+        setLoading(false);
 
         if (!res.ok) throw new Error(result.error || JSON.stringify(result));
         if (result.clips && result.clips.length > 0) {
@@ -73,13 +77,21 @@ export default function ListScreen({
       );
     }
     const { data, error } = await query;
-    if (isRefresh) setRefreshing(false);
-    else setLoading(false);
+    setRefreshing(false);
+    setLoading(false);
     if (error) { showToast(error.message, 'err'); return; }
     setClips(filterGarbage(data || []) as Clip[]);
   }, []);
 
-  useEffect(() => { if (!loaded) loadClips(); }, [loaded]);
+  // 进入列表：缓存优先 + 后台静默刷新（stale-while-revalidate）
+  // - 本地一条都没有：全屏转圈拉取（真正的首次加载）
+  // - 有缓存但已过期(>60s 未同步)：先用缓存渲染，后台静默刷新
+  // - 有缓存且新鲜：直接用缓存，不打网络
+  useEffect(() => {
+    const { clips: cached, lastSyncAt } = useClipsStore.getState();
+    if (cached.length === 0) loadClips('', 'block');
+    else if (Date.now() - lastSyncAt > 60_000) loadClips('', 'silent');
+  }, []);
 
   const deleteClip = async (id: string) => {
     const { error } = await sb.from('clips').delete().eq('id', id);
@@ -96,11 +108,11 @@ export default function ListScreen({
           placeholderTextColor={THEME.textLight}
           value={keyword}
           onChangeText={setKeyword}
-          onSubmitEditing={() => loadClips(keyword)}
+          onSubmitEditing={() => loadClips(keyword, 'block')}
           returnKeyType="search"
         />
         {!!keyword && (
-          <TouchableOpacity onPress={() => { setKeyword(''); loadClips(''); }} style={s.clearBtn}>
+          <TouchableOpacity onPress={() => { setKeyword(''); loadClips('', 'block'); }} style={s.clearBtn}>
             <Text style={s.clearBtnText}>×</Text>
           </TouchableOpacity>
         )}
@@ -114,7 +126,7 @@ export default function ListScreen({
         contentContainerStyle={s.listContainer}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => loadClips(keyword, true)} />
+          <RefreshControl refreshing={refreshing} onRefresh={() => loadClips(keyword, 'refresh')} />
         }
         ListEmptyComponent={!loading ? <Text style={s.emptyText}>空空如也</Text> : null}
         renderItem={({ item }) => {

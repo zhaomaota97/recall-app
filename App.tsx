@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, StatusBar, BackHandler, Platform, AppState, AppStateStatus, Linking, ActivityIndicator } from 'react-native';
+import { View, StatusBar, BackHandler, Platform, AppState, AppStateStatus, Linking } from 'react-native';
 import * as ExpoLinking from 'expo-linking';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as Updates from 'expo-updates';
@@ -24,11 +24,9 @@ import MeScreen from './src/screens/MeScreen';
 export default function App() {
   const [screen, setScreen] = useState<ScreenType>('paste'); // 默认进首页
   const [user, setUser] = useState<any>(null);
-  const [booting, setBooting] = useState(true); // 启动期：尚未确定登录态，先显示占位，避免登录页闪烁
   const [detailClip, setDetailClip] = useState<Clip | null>(null);
   const { toast, show: showToast } = useToast();
   const isRecovery = React.useRef(false);
-  const bootDone = React.useRef(false); // startup() 完成初始登录判断后置为 true
 
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntent();
 
@@ -208,19 +206,15 @@ export default function App() {
       // 第一步：先恢复旧列表数据
       await useClipsStore.getState().initCache();
       
-      // 第二步：检查本地缓存 session，没有则踢回登录
-      // getSession() 内部会等待 SecureStore 恢复并按需刷新 token，是初始登录态的唯一权威判断
+      // 第二步：乐观登录判断。本地有会话就直接进首页（即使 access_token 已过期，
+      // autoRefreshToken 会在后台刷新），数据本就是用户自己的；只有彻底没有会话
+      //（首次安装 / 从未登录 / 已登出）才去登录页。这是初始登录态的唯一权威判断。
       const { data: { session } } = await sb.auth.getSession();
       if (session?.user) {
         setUser(session.user);
-        // 发现正常登录，保持在首页
       } else {
-        // 未登录或失效，跳转到登录页
         setScreen('auth');
       }
-      // 初始登录判断完成：解锁 onAuthStateChange 的登出分支，并结束启动占位
-      bootDone.current = true;
-      setBooting(false);
 
       // 第三步：从磁盘恢复「已见剪贴板」状态，不阻塞首页显示
       useClipboardStore.getState().init();
@@ -249,13 +243,19 @@ export default function App() {
         // 紧跟在 PASSWORD_RECOVERY 后面的 SIGNED_IN，忽略掉，不跳转主页
         return;
       }
-      if (session?.user) { setUser(session.user); setScreen('paste'); }
-      else {
-        // 启动期间的 INITIAL_SESSION(null)（session 尚未从 SecureStore 恢复 / token 还在刷新）
-        // 不能据此踢回登录页——初始判断交给 startup() 的 getSession()，否则会出现登录页闪烁
-        if (!bootDone.current) return;
+      if (_event === 'SIGNED_OUT') {
+        // 只有「明确登出」或 refresh_token 彻底失效才回登录页
         setUser(null); setScreen('auth'); useClipsStore.getState().reset();
+        return;
       }
+      if (session?.user) {
+        setUser(session.user);
+        // 仅真正登录(SIGNED_IN)时跳首页；token 刷新 / 初始恢复(INITIAL_SESSION)等
+        // 不打断用户当前所在页面
+        if (_event === 'SIGNED_IN') setScreen('paste');
+      }
+      // 其余带 null session 的事件（如启动时的 INITIAL_SESSION(null)）一律忽略，
+      // 不据此踢回登录页——是否登录由 startup() 的 getSession() 权威判断
     });
     return () => { subscription.unsubscribe(); linkingSub.remove(); };
   }, []);
@@ -308,14 +308,7 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar barStyle="dark-content" backgroundColor={THEME.bg} />
       <View style={{ flex: 1, backgroundColor: THEME.bg }}>
-        {booting ? (
-          // 启动占位：登录态判断完成前显示，避免登录页 → 首页的闪烁
-          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-            <ActivityIndicator color={THEME.accent} />
-          </View>
-        ) : (
-          renderScreen()
-        )}
+        {renderScreen()}
         {user && screen !== 'auth' && screen !== 'detail' && (
           <BottomNav active={screen} onChange={(s) => setScreen(s)} />
         )}

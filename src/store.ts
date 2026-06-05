@@ -39,6 +39,7 @@ const CLIPS_CACHE_KEY = 'clips_app_cache';
 interface ClipsStore {
   clips: Clip[];
   loaded: boolean;
+  lastSyncAt: number; // 上次从服务端成功同步的时间戳（ms），用于 stale-while-revalidate
   searchKeyword: string;
   setClips: (clips: Clip[]) => void;
   prependClip: (clip: Clip) => void;
@@ -51,9 +52,10 @@ interface ClipsStore {
 export const useClipsStore = create<ClipsStore>((set) => ({
   clips: [],
   loaded: false,
+  lastSyncAt: 0,
   searchKeyword: '',
   setClips: (clips) => {
-    set({ clips, loaded: true });
+    set({ clips, loaded: true, lastSyncAt: Date.now() });
     SecureStore.setItemAsync(CLIPS_CACHE_KEY, JSON.stringify(clips)).catch(() => {});
   },
   prependClip: (clip) => {
@@ -72,7 +74,7 @@ export const useClipsStore = create<ClipsStore>((set) => ({
   },
   setSearchKeyword: (searchKeyword) => set({ searchKeyword }),
   reset: () => {
-    set({ clips: [], loaded: false, searchKeyword: '' });
+    set({ clips: [], loaded: false, lastSyncAt: 0, searchKeyword: '' });
     SecureStore.deleteItemAsync(CLIPS_CACHE_KEY).catch(() => {});
   },
   initCache: async () => {
@@ -82,7 +84,9 @@ export const useClipsStore = create<ClipsStore>((set) => ({
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed)) {
-          set({ clips: parsed });
+          // 缓存即可立即展示，标记为已加载；lastSyncAt 保持 0，
+          // 让列表页进入时仍会在后台静默拉取一次最新数据
+          set({ clips: parsed, loaded: true });
         }
       }
     } catch {}
