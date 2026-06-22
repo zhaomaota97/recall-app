@@ -204,19 +204,26 @@ export default function App() {
     };
 
     const startup = async () => {
-      // 第一步：先恢复旧列表数据 + 上次未完成的待办收录队列
-      await useClipsStore.getState().initCache();
-      await usePendingStore.getState().initPending();
+      // 第一步：先恢复旧列表数据 + 上次未完成的待办收录队列（失败不应阻塞后续登录态判断）
+      try { await useClipsStore.getState().initCache(); } catch (e) { console.log('[startup] initCache 失败', e); }
+      try { await usePendingStore.getState().initPending(); } catch (e) { console.log('[startup] initPending 失败', e); }
 
       // 第二步：乐观登录判断。本地有会话就直接进首页（即使 access_token 已过期，
       // autoRefreshToken 会在后台刷新），数据本就是用户自己的；只有彻底没有会话
       //（首次安装 / 从未登录 / 已登出）才去登录页。这是初始登录态的唯一权威判断。
-      const { data: { session } } = await sb.auth.getSession();
-      if (session?.user) {
-        setUser(session.user);
-        // 续传上次被中断（App 被杀）的收录保存，避免分享/快捷收录时丢数据
-        resumePendingSaves();
-      } else {
+      // 必须 try/catch：否则任一步抛错会中断 startup，停在默认 paste 页且 user 为 null，
+      // 表现为「有内容但底部 tab 消失」。出错时回退登录页给出确定状态。
+      try {
+        const { data: { session } } = await sb.auth.getSession();
+        if (session?.user) {
+          setUser(session.user);
+          // 续传上次被中断（App 被杀）的收录保存，避免分享/快捷收录时丢数据
+          resumePendingSaves();
+        } else {
+          setScreen('auth');
+        }
+      } catch (e) {
+        console.log('[startup] getSession 失败，回退登录页', e);
         setScreen('auth');
       }
 
@@ -313,7 +320,9 @@ export default function App() {
       <StatusBar barStyle="dark-content" backgroundColor={THEME.bg} />
       <View style={{ flex: 1, backgroundColor: THEME.bg }}>
         {renderScreen()}
-        {user && screen !== 'auth' && screen !== 'detail' && (
+        {/* 内容页（记录/查阅/我）始终显示底部 tab；是否登录由 screen 切到 auth 表达，
+            不再依赖 user 是否就绪——避免登录态恢复异常时 tab 凭空消失。 */}
+        {screen !== 'auth' && screen !== 'detail' && screen !== 'resetPassword' && (
           <BottomNav active={screen} onChange={(s) => setScreen(s)} />
         )}
         <Toast msg={toast.msg} type={toast.type} toastKey={toast.key} onPress={toast.onPress} />
