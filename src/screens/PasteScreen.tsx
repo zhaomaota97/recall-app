@@ -6,7 +6,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
-import { sb, SUPABASE_URL } from '../supabase';
+import * as api from '../api';
 import { usePendingStore, useClipsStore, useClipboardStore } from '../store';
 import { Clip } from '../types';
 import { THEME } from '../styles';
@@ -96,23 +96,15 @@ export default function PasteScreen({
     addPending(tempId, trimmed);
 
     try {
-      const { data: { session } } = await sb.auth.getSession();
-      if (!session) throw new Error('未登录');
+      if (!api.isLoggedIn()) throw new Error('未登录');
       updateStatus(tempId, 'saving');
 
-      const res = await fetch(`${SUPABASE_URL}/functions/v1/parse-and-save`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-        body: JSON.stringify({ text: trimmed }),
-      });
+      const clip = await api.saveClip(trimmed, tempId);
 
-      const result = await res.json();
-      if (!res.ok) throw new Error(result.error || '请求失败');
-      
       removePending(tempId);
-      if (result.clip) prependClip(result.clip);
-      const title = result.clip?.parsed?.title || '新内容';
-      showToast('「' + title + '」', 'ok', result.clip ? () => onNavigateToDetail(result.clip) : undefined);
+      if (clip) prependClip(clip);
+      const title = clip?.parsed?.title || '新内容';
+      showToast('「' + title + '」', 'ok', clip ? () => onNavigateToDetail(clip) : undefined);
     } catch (e: any) {
       updateStatus(tempId, 'error', e.message);
       showToast('记录不成功', 'err');

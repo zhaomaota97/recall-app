@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, StatusBar, BackHandler, Platform, AppState, AppStateStatus, Linking } from 'react-native';
-import * as ExpoLinking from 'expo-linking';
+import { View, StatusBar, BackHandler, Platform, AppState, AppStateStatus } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as Updates from 'expo-updates';
 import * as QuickActions from 'expo-quick-actions';
@@ -8,9 +7,9 @@ import { useQuickActionCallback } from 'expo-quick-actions/hooks';
 import { useShareIntent } from 'expo-share-intent';
 import * as Clipboard from 'expo-clipboard';
 
-import { sb, SUPABASE_URL } from './src/supabase';
+import * as api from './src/api';
 import { useClipsStore, usePendingStore, useClipboardStore } from './src/store';
-import { resumePendingSaves } from './src/saveClip';
+import { resumePendingSaves, saveClipCore } from './src/saveClip';
 import { THEME } from './src/styles';
 import { ScreenType, Clip } from './src/types';
 
@@ -27,7 +26,6 @@ export default function App() {
   const [user, setUser] = useState<any>(null);
   const [detailClip, setDetailClip] = useState<Clip | null>(null);
   const { toast, show: showToast } = useToast();
-  const isRecovery = React.useRef(false);
 
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntent();
 
@@ -46,44 +44,16 @@ export default function App() {
         const doShareSave = async () => {
           const tempId = Date.now().toString();
           usePendingStore.getState().addPending(tempId, trimmed);
-          
-          try {
-            const { data: { session } } = await sb.auth.getSession();
-            if (!session) return;
-            
-            usePendingStore.getState().updateStatus(tempId, 'saving');
-            showToast('已开始处理分享内容...', 'ok');
-
-            // 异步请求，不阻塞界面关闭
-            fetch(`${SUPABASE_URL}/functions/v1/parse-and-save`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-              body: JSON.stringify({ text: trimmed }),
-            }).then(async (res) => {
-              const result = await res.json();
-              if (res.ok && result.clip) {
-                usePendingStore.getState().removePending(tempId);
-                useClipsStore.getState().prependClip(result.clip);
-              } else {
-                usePendingStore.getState().updateStatus(tempId, 'error', result?.error || '请求失败');
-              }
-            }).catch(e => {
-              usePendingStore.getState().updateStatus(tempId, 'error', e.message);
-            });
-            
-            // 如果是 Android，发起请求后稍等确保网络发包，然后自动退回上一页面
-            if (Platform.OS === 'android') {
-              setTimeout(() => {
-                BackHandler.exitApp();
-              }, 1200); 
-            }
-            
-          } catch (e: any) {
-            usePendingStore.getState().updateStatus(tempId, 'error', e.message);
-            showToast('分享内容收录失败', 'err');
+          if (!api.isLoggedIn()) return;
+          showToast('已开始处理分享内容...', 'ok');
+          // 异步保存，不阻塞界面关闭（saveClipCore 内部处理状态/落库/错误）
+          saveClipCore(tempId, trimmed);
+          // Android：发起请求后稍等确保网络发包，然后自动退回上一页面
+          if (Platform.OS === 'android') {
+            setTimeout(() => { BackHandler.exitApp(); }, 1200);
           }
         };
-        
+
         doShareSave();
         setScreen('paste'); // 留在一个合适的页面查看结果
       }
@@ -119,36 +89,15 @@ export default function App() {
 
           const tempId = Date.now().toString();
           usePendingStore.getState().addPending(tempId, trimmed);
-          
-          const { data: { session } } = await sb.auth.getSession();
-          if (!session) return;
-          usePendingStore.getState().updateStatus(tempId, 'saving');
+          if (!api.isLoggedIn()) return;
           showToast('已开始处理剪贴板...', 'ok');
-
-          // 异步网络请求，不 await 其响应
-          fetch(`${SUPABASE_URL}/functions/v1/parse-and-save`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-            body: JSON.stringify({ text: trimmed }),
-          }).then(async (res) => {
-            const result = await res.json();
-            if (res.ok && result.clip) {
-              usePendingStore.getState().removePending(tempId);
-              useClipsStore.getState().prependClip(result.clip);
-            } else {
-              usePendingStore.getState().updateStatus(tempId, 'error', result?.error || '请求失败');
-            }
-          }).catch(e => {
-            usePendingStore.getState().updateStatus(tempId, 'error', e.message);
-          });
-          
-          // 如果是 Android，发起请求后稍作停留后退回系统桌面，无需死等请求完成
+          // 异步保存，不 await（saveClipCore 内部处理状态/落库/错误）
+          saveClipCore(tempId, trimmed);
+          // Android：发起请求后稍作停留后退回系统桌面，无需死等请求完成
           if (Platform.OS === 'android') {
-            setTimeout(() => {
-              BackHandler.exitApp();
-            }, 1200); // 留出 1.2 秒时间用于网络 TLS 握手及发包
+            setTimeout(() => { BackHandler.exitApp(); }, 1200); // 留出 1.2 秒用于 TLS 握手及发包
           }
-          
+
         } catch (e: any) {
           showToast('一键收录失败', 'err');
         }
@@ -172,103 +121,34 @@ export default function App() {
       }
     }
 
-    const handleDeepLink = async (url: string | null) => {
-      if (!url) return;
-
-      const parsed = ExpoLinking.parse(url);
-
-      // PKCE flow：code 在 query params 里
-      const code = parsed.queryParams?.code as string | undefined;
-      if (code) {
-        await sb.auth.exchangeCodeForSession(code).catch(e => console.log('[DeepLink] PKCE error:', e));
-        return;
-      }
-
-      // Implicit flow：access_token / refresh_token 在 hash 里
-      const hashIndex = url.indexOf('#');
-      if (hashIndex !== -1) {
-        const params = Object.fromEntries(new URLSearchParams(url.slice(hashIndex + 1)));
-        if (params.access_token && params.refresh_token) {
-          const { error } = await sb.auth.setSession({
-            access_token: params.access_token,
-            refresh_token: params.refresh_token,
-          });
-          if (!error && params.type === 'recovery') {
-            // Implicit flow 下 PASSWORD_RECOVERY 事件不触发，手动处理
-            isRecovery.current = true;
-            setUser((await sb.auth.getUser()).data.user);
-            setScreen('resetPassword');
-          }
-        }
-      }
-    };
-
     const startup = async () => {
       // 第一步：先恢复旧列表数据 + 上次未完成的待办收录队列（失败不应阻塞后续登录态判断）
       try { await useClipsStore.getState().initCache(); } catch (e) { console.log('[startup] initCache 失败', e); }
       try { await usePendingStore.getState().initPending(); } catch (e) { console.log('[startup] initPending 失败', e); }
 
-      // 第二步：乐观登录判断。本地有会话就直接进首页（即使 access_token 已过期，
-      // autoRefreshToken 会在后台刷新），数据本就是用户自己的；只有彻底没有会话
-      //（首次安装 / 从未登录 / 已登出）才去登录页。这是初始登录态的唯一权威判断。
-      // 必须 try/catch：否则任一步抛错会中断 startup，停在默认 paste 页且 user 为 null，
-      // 表现为「有内容但底部 tab 消失」。出错时回退登录页给出确定状态。
+      // 第二步：乐观登录。本地有 token 就直接进首页并续传未完成的收录；彻底没有登录态才去登录页。
+      // try/catch 兜底，避免任一步抛错卡在「有内容但底部 tab 消失」的中间态。
       try {
-        const { data: { session } } = await sb.auth.getSession();
-        if (session?.user) {
-          setUser(session.user);
-          // 续传上次被中断（App 被杀）的收录保存，避免分享/快捷收录时丢数据
-          resumePendingSaves();
+        const u = await api.loadSession();
+        if (u) {
+          setUser(u);
+          resumePendingSaves(); // 续传上次被中断（App 被杀）的收录保存
         } else {
           setScreen('auth');
         }
       } catch (e) {
-        console.log('[startup] getSession 失败，回退登录页', e);
+        console.log('[startup] loadSession 失败，回退登录页', e);
         setScreen('auth');
       }
 
       // 第三步：从磁盘恢复「已见剪贴板」状态，不阻塞首页显示
       useClipboardStore.getState().init();
 
-      // 第四步：处理冷启动深链接（邮件验证 / 密码重置），结果由 onAuthStateChange 回调处理
-      const initialUrl = await Linking.getInitialURL();
-      await handleDeepLink(initialUrl);
-
-      // 第五步：后台检查热更新，不阻塞界面
+      // 第四步：后台检查热更新，不阻塞界面
       if (!__DEV__) checkUpdate();
     };
 
     startup();
-
-    // 热链接：App 已在前台时收到深链接
-    const linkingSub = Linking.addEventListener('url', ({ url }) => handleDeepLink(url));
-
-    const { data: { subscription } } = sb.auth.onAuthStateChange((_event, session) => {
-      if (_event === 'PASSWORD_RECOVERY') {
-        isRecovery.current = true;
-        setUser(session?.user ?? null);
-        setScreen('resetPassword');
-        return;
-      }
-      if (_event === 'SIGNED_IN' && isRecovery.current) {
-        // 紧跟在 PASSWORD_RECOVERY 后面的 SIGNED_IN，忽略掉，不跳转主页
-        return;
-      }
-      if (_event === 'SIGNED_OUT') {
-        // 只有「明确登出」或 refresh_token 彻底失效才回登录页
-        setUser(null); setScreen('auth'); useClipsStore.getState().reset();
-        return;
-      }
-      if (session?.user) {
-        setUser(session.user);
-        // 仅真正登录(SIGNED_IN)时跳首页；token 刷新 / 初始恢复(INITIAL_SESSION)等
-        // 不打断用户当前所在页面
-        if (_event === 'SIGNED_IN') setScreen('paste');
-      }
-      // 其余带 null session 的事件（如启动时的 INITIAL_SESSION(null)）一律忽略，
-      // 不据此踢回登录页——是否登录由 startup() 的 getSession() 权威判断
-    });
-    return () => { subscription.unsubscribe(); linkingSub.remove(); };
   }, []);
 
   // 全局的 AppState 监听，主要处理前后台切换时，如有新剪贴板痕迹，自动跳转到 PasteScreen 触发弹出
@@ -311,7 +191,6 @@ export default function App() {
       case 'list':   return <ListScreen onDetail={handleDetail} showToast={showToast} />;
       case 'detail': return detailClip ? <DetailScreen clip={detailClip} onBack={() => setScreen('list')} showToast={showToast} /> : null;
       case 'me':     return <MeScreen user={user} onLogout={() => { setUser(null); setScreen('auth'); }} />;
-      case 'resetPassword': return <AuthScreen initialMode="reset" onLogin={(u) => { setUser(u); setScreen('paste'); }} onResetDone={() => { isRecovery.current = false; setScreen('paste'); }} />;
     }
   };
 

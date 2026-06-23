@@ -1,7 +1,8 @@
 ﻿import React, { useState, useCallback, useEffect } from 'react';
 import { View, Text, TextInput, TouchableOpacity, FlatList, ActivityIndicator, Modal, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { sb, SUPABASE_URL } from '../supabase';
+import * as api from '../api';
+import { saveClipCore } from '../saveClip';
 import { usePendingStore, useClipsStore } from '../store';
 import { Clip, PendingClip } from '../types';
 import { s, THEME } from '../styles';
@@ -41,46 +42,16 @@ export default function ListScreen({
       });
     };
 
-    if (safeKw) {
-      try {
-        const { data: { session } } = await sb.auth.getSession();
-        if (!session) throw new Error('未登录');
-
-        const res = await fetch(`${SUPABASE_URL}/functions/v1/semantic-search`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${session.access_token}`,
-          },
-          body: JSON.stringify({ query: safeKw }),
-        });
-        const result = await res.json();
-
-        setRefreshing(false);
-        setLoading(false);
-
-        if (!res.ok) throw new Error(result.error || JSON.stringify(result));
-        if (result.clips && result.clips.length > 0) {
-          setClips(filterGarbage(result.clips) as Clip[]);
-          return;
-        }
-        throw new Error('语义搜索无结果，降级');
-      } catch (e: any) {
-        console.warn('语义搜索失败，降级到关键词搜索', e.message);
-      }
+    try {
+      const data = await api.listClips(safeKw); // 关键词时后端做文本搜索（ILIKE raw_text/parsed）
+      setRefreshing(false);
+      setLoading(false);
+      setClips(filterGarbage(data) as Clip[]);
+    } catch (e: any) {
+      setRefreshing(false);
+      setLoading(false);
+      showToast(e?.message || '加载失败', 'err');
     }
-
-    let query = sb.from('clips').select('*').order('created_at', { ascending: false });
-    if (safeKw) {
-      query = query.or(
-        `raw_text.ilike.%${safeKw}%,parsed->>title.ilike.%${safeKw}%,parsed->>summary.ilike.%${safeKw}%,parsed->>keywords.ilike.%${safeKw}%`
-      );
-    }
-    const { data, error } = await query;
-    setRefreshing(false);
-    setLoading(false);
-    if (error) { showToast(error.message, 'err'); return; }
-    setClips(filterGarbage(data || []) as Clip[]);
   }, []);
 
   // 进入列表：缓存优先 + 后台静默刷新（stale-while-revalidate）
@@ -94,9 +65,8 @@ export default function ListScreen({
   }, []);
 
   const deleteClip = async (id: string) => {
-    const { error } = await sb.from('clips').delete().eq('id', id);
-    if (!error) removeClip(id);
-    else showToast('操作失败', 'err');
+    try { await api.deleteClip(id); removeClip(id); }
+    catch { showToast('操作失败', 'err'); }
   };
 
   return (
@@ -142,28 +112,7 @@ export default function ListScreen({
                   {isErr && (
                     <>
                       <TouchableOpacity
-                        onPress={() => {
-                          updateStatus(p.tempId, 'parsing');
-                          // 触发重新保存：直接调用与 executeSave 等效的逻辑
-                          (async () => {
-                            try {
-                              const { data: { session } } = await sb.auth.getSession();
-                              if (!session) return;
-                              updateStatus(p.tempId, 'saving');
-                              const res = await fetch(`${SUPABASE_URL}/functions/v1/parse-and-save`, {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-                                body: JSON.stringify({ text: p.rawText }),
-                              });
-                              const result = await res.json();
-                              if (!res.ok) throw new Error(result.error || '请求失败');
-                              removePending(p.tempId);
-                              if (result.clip) useClipsStore.getState().prependClip(result.clip);
-                            } catch (e: any) {
-                              updateStatus(p.tempId, 'error', e.message);
-                            }
-                          })();
-                        }}
+                        onPress={() => { saveClipCore(p.tempId, p.rawText); }}
                         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                       >
                         <Text style={[s.deleteBtnText, { color: THEME.textSub }]}>重 试</Text>

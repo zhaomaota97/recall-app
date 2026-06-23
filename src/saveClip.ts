@@ -1,4 +1,4 @@
-import { sb, SUPABASE_URL } from './supabase';
+import * as api from './api';
 import { usePendingStore, useClipsStore } from './store';
 
 // 收录保存的核心网络流程（无 UI 副作用）：发请求 → 成功落库并从待办移除 / 失败标记 error。
@@ -7,23 +7,16 @@ import { usePendingStore, useClipsStore } from './store';
 export async function saveClipCore(tempId: string, rawText: string): Promise<void> {
   const pending = usePendingStore.getState();
   try {
-    const { data: { session } } = await sb.auth.getSession();
-    if (!session) { pending.updateStatus(tempId, 'error', '未登录'); return; }
+    if (!api.isLoggedIn()) { pending.updateStatus(tempId, 'error', '未登录'); return; }
 
     pending.updateStatus(tempId, 'saving');
 
-    const res = await fetch(`${SUPABASE_URL}/functions/v1/parse-and-save`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-      body: JSON.stringify({ text: rawText, idempotencyKey: tempId }),
-    });
-    const result = await res.json();
-
-    if (res.ok && result.clip) {
+    const clip = await api.saveClip(rawText, tempId);
+    if (clip) {
       pending.removePending(tempId);
-      useClipsStore.getState().prependClip(result.clip);
+      useClipsStore.getState().prependClip(clip);
     } else {
-      pending.updateStatus(tempId, 'error', result?.error || '请求失败');
+      pending.updateStatus(tempId, 'error', '请求失败');
     }
   } catch (e: any) {
     pending.updateStatus(tempId, 'error', e?.message || '网络错误');
