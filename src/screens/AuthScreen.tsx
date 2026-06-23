@@ -23,7 +23,7 @@ export default function AuthScreen({
   const handleSubmit = async () => {
     const u = username.trim();
     if (!u || !password) { setErrMsg('请填写用户名与密码'); return; }
-    if (mode === 'register' && password.length < 6) { setErrMsg('密码需至少 6 位'); return; }
+    if (mode === 'register' && password.length < 8) { setErrMsg('密码需至少 8 位'); return; }
     setLoading(true); setErrMsg('');
     try {
       const user = mode === 'login' ? await api.login(u, password) : await api.register(u, password);
