@@ -47,7 +47,7 @@
       "policy": "appVersion"
     },
     "updates": {
-      "url": "https://updates.focus.beer"
+      "url": "https://updates.focus.beer/recall"
     }
   }
 }
