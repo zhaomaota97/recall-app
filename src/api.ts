@@ -107,3 +107,13 @@ export async function saveClip(text: string, idempotencyKey?: string): Promise<a
 export async function deleteClip(id: string): Promise<void> {
   await req(`/clips/${id}`, { method: 'DELETE' });
 }
+
+/** 账号密码登录（走 recall-api → Logto Experience API） */
+export async function loginWithPassword(identifier: string, password: string): Promise<RecallUser> {
+  const d = await req('/auth/password/login', {
+    method: 'POST',
+    body: JSON.stringify({ identifier, password }),
+  }, false);
+  await setSession(d.accessToken, d.refreshToken, d.expiresIn, d.username || identifier);
+  return { username: d.username || identifier };
+}
