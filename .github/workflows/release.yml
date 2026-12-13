@@ -136,7 +136,7 @@ jobs:
           sleep 3
           code=$(curl -s -o /tmp/manifest.json -w '%{http_code}' \
             -H 'expo-platform: android' -H 'expo-runtime-version: 1.0.0' \
-            -H 'expo-protocol-version: 1' https://updates.focus.beer/manifest)
+            -H 'expo-protocol-version: 1' https://updates.focus.beer/recall/manifest)
           echo "manifest HTTP $code"
           head -c 400 /tmp/manifest.json; echo
           [ "$code" = "200" ] || { echo "::error::更新清单不可用"; exit 1; }
