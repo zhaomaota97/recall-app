@@ -125,10 +125,19 @@ jobs:
         run: |
           set -euo pipefail
           HOST="$(cat ~/.deploy_host)"; USER="$(cat ~/.deploy_user)"
-          # 先传临时文件再原子 mv：避免下载者拿到写了一半的 APK（会报"解析软件包时出现问题"）
-          scp -i ~/.ssh/deploy_key -o IdentitiesOnly=yes recall-app.apk "$USER@$HOST:/srv/stack/focus-website/download/.recall-app.apk.tmp"
+          VC=$(node -p "require('./app.json').expo.android.versionCode")
+          VN=$(node -p "require('./app.json').expo.version")
+          SIZE=$(stat -c %s recall-app.apk)
+          SHA=$(sha256sum recall-app.apk | awk '{print $1}')
+          BUILT_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          # 版本化不可变文件名
+          scp -i ~/.ssh/deploy_key -o IdentitiesOnly=yes recall-app.apk "$USER@$HOST:/srv/stack/focus-website/download/.recall-app-v$VC.apk.tmp"
           ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "$USER@$HOST" \
-            'cd /srv/stack/focus-website/download && chmod 644 .recall-app.apk.tmp && mv -f .recall-app.apk.tmp recall-app.apk && ls -lh recall-app.apk'
+            "cd /srv/stack/focus-website/download && chmod 644 .recall-app-v$VC.apk.tmp && mv -f .recall-app-v$VC.apk.tmp recall-app-v$VC.apk && \
+             ln -sfn recall-app-v$VC.apk recall-app.apk && \
+             printf '{\"app\":\"recall\",\"versionName\":\"%s\",\"versionCode\":%s,\"file\":\"recall-app-v%s.apk\",\"size\":%s,\"sha256\":\"%s\",\"builtAt\":\"%s\"}\n' \
+               '$VN' '$VC' '$VC' '$SIZE' '$SHA' '$BUILT_AT' > recall-version.json.tmp && mv -f recall-version.json.tmp recall-version.json && \
+             ls -l recall-app.apk recall-app-v$VC.apk recall-version.json && cat recall-version.json"
 
       - name: 发布 OTA 到更新服务器
         run: |
