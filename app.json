@@ -43,9 +43,7 @@
         "projectId": "77cc03b4-e84e-4547-a530-2a3292f753b4"
       }
     },
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
+    "runtimeVersion": "1",
     "updates": {
       "url": "https://updates.focus.beer/recall"
     }
