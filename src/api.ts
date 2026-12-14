@@ -15,6 +15,10 @@ let _username: string | null = null;
 
 export interface RecallUser { username: string }
 
+// 会话失效时通知 App 回到登录页（401 且 refresh 也失败）
+let _unauthorizedHandler: (() => void) | null = null;
+export function onUnauthorized(cb: () => void) { _unauthorizedHandler = cb; }
+
 // ── 会话 ──
 export async function loadSession(): Promise<RecallUser | null> {
   try {
@@ -75,10 +79,20 @@ async function refreshIfNeeded(force = false) {
 async function req(path: string, opts: RequestInit = {}, auth = true) {
   await refreshIfNeeded();
   let res = await raw(path, opts, auth);
+
   if (res.status === 401 && auth) {
     const ok = await refreshIfNeeded(true);
-    if (ok) res = await raw(path, opts, auth);
+    if (ok) {
+      res = await raw(path, opts, auth);
+    } else {
+      // 续期也失败：清掉本地会话并把用户送回登录页，
+      // 而不是留在一个看起来登录了、实际上什么都请求不了的界面
+      await logout();
+      try { _unauthorizedHandler?.(); } catch { /* ignore */ }
+      throw new Error('登录已过期，请重新登录');
+    }
   }
+
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error((data as any).error || `HTTP ${res.status}`);
   return data as any;

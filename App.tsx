@@ -27,6 +27,15 @@ export default function App() {
   const [detailClip, setDetailClip] = useState<Clip | null>(null);
   const { toast, show: showToast } = useToast();
 
+  // 任何请求遇到 401 且续期失败 → 退回登录页（避免卡在"已登录但全报错"的状态）
+  useEffect(() => {
+    api.onUnauthorized(() => {
+      setUser(null);
+      setScreen('auth');
+      showToast('登录已过期，请重新登录', 'err');
+    });
+  }, [showToast]);
+
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntent();
 
   // 监听其他 App 发送过来的“分享内容”
