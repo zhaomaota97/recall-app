@@ -143,7 +143,7 @@ export default function PasteScreen({
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: THEME.bg }} edges={['top']}>
+    <View style={{ flex: 1, backgroundColor: THEME.bg }}>
       <KeyboardAvoidingView 
         style={{ flex: 1 }} 
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -220,7 +220,7 @@ export default function PasteScreen({
           </View>
         </Animated.View>
       )}
-    </SafeAreaView>
+    </View>
   );
 }
 

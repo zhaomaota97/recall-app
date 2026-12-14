@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View, StatusBar, BackHandler, Platform, AppState, AppStateStatus } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as Updates from 'expo-updates';
 import * as QuickActions from 'expo-quick-actions';
 import { useQuickActionCallback } from 'expo-quick-actions/hooks';
@@ -197,15 +197,19 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar barStyle="dark-content" backgroundColor={THEME.bg} />
-      <View style={{ flex: 1, backgroundColor: THEME.bg }}>
-        {renderScreen()}
+      {/* 安全区只在这一层处理：屏幕内部不再各自套 SafeAreaView，
+          切换 tab 时就不会因为重新测量安全区把整屏抖一下 */}
+      <SafeAreaView style={{ flex: 1, backgroundColor: THEME.bg }} edges={['top']}>
+        <View style={{ flex: 1 }}>
+          {renderScreen()}
+        </View>
         {/* 内容页（记录/查阅/我）始终显示底部 tab；是否登录由 screen 切到 auth 表达，
             不再依赖 user 是否就绪——避免登录态恢复异常时 tab 凭空消失。 */}
         {screen !== 'auth' && screen !== 'detail' && screen !== 'resetPassword' && (
           <BottomNav active={screen} onChange={(s) => setScreen(s)} />
         )}
         <Toast msg={toast.msg} type={toast.type} toastKey={toast.key} onPress={toast.onPress} />
-      </View>
+      </SafeAreaView>
     </SafeAreaProvider>
   );
 }

@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, BackHandler } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Clip } from '../types';
 import { s, THEME } from '../styles';
 import ShareModal from './ShareModal'; // 引入新建的分享组件
 
 export default function DetailScreen({ clip, onBack, showToast }: { clip: Clip; onBack: () => void; showToast: (m: string, t?: 'ok' | 'err') => void }) {
+  const insets = useSafeAreaInsets();
   const [shareVisible, setShareVisible] = useState(false); // 控制分享弹窗
   const p = clip.parsed || {};
   const extra = p.extra || {};
@@ -25,7 +27,7 @@ export default function DetailScreen({ clip, onBack, showToast }: { clip: Clip; 
   }, [onBack, shareVisible]);
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: THEME.bg }} edges={['top', 'bottom']}>
+    <View style={{ flex: 1, backgroundColor: THEME.bg, paddingBottom: insets.bottom }}>
       {/* 头部：增加右侧分享按钮 */}
       <View style={[s.detailHeader, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}>
         <TouchableOpacity onPress={onBack} style={s.backBtn} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
@@ -88,6 +90,6 @@ export default function DetailScreen({ clip, onBack, showToast }: { clip: Clip; 
         onClose={() => setShareVisible(false)} 
         clip={clip}
       />
-    </SafeAreaView>
+    </View>
   );
 }

@@ -1,4 +1,4 @@
-﻿import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { View, Text, TextInput, TouchableOpacity, FlatList, ActivityIndicator, Modal, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as api from '../api';
@@ -70,7 +70,7 @@ export default function ListScreen({
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: THEME.bg }} edges={['top']}>
+    <View style={{ flex: 1, backgroundColor: THEME.bg }}>
       <View style={s.searchWrap}>
         <TextInput
           style={s.searchInput}
@@ -174,7 +174,7 @@ export default function ListScreen({
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 

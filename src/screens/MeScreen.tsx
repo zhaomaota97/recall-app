@@ -11,7 +11,7 @@ export default function MeScreen({ user, onLogout }: { user: any; onLogout: () =
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: THEME.bg }} edges={['top']}>
+    <View style={{ flex: 1, backgroundColor: THEME.bg }}>
       <View style={s.meBody}>
         <Text style={s.meTitle}>我</Text>
         <Text style={s.meEmail}>{user?.username}</Text>
@@ -19,6 +19,6 @@ export default function MeScreen({ user, onLogout }: { user: any; onLogout: () =
           <Text style={s.btnLogoutText}>拂衣去</Text>
         </TouchableOpacity>
       </View>
-    </SafeAreaView>
+    </View>
   );
 }
