@@ -45,7 +45,10 @@
     },
     "runtimeVersion": "1",
     "updates": {
-      "url": "https://updates.focus.beer/recall"
+      "url": "https://updates.focus.beer/recall",
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
     }
   }
 }
