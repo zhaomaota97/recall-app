@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
 import * as api from '../api';
+import { loadLastLogin, saveLastPhone, saveLastIdentifier } from '../lastLogin';
 import { s, THEME } from '../styles';
 
 /**
@@ -17,6 +18,7 @@ export default function AuthScreen({ onLogin }: { onLogin: (user: api.RecallUser
   const [sending, setSending] = useState(false);
 
   const [identifier, setIdentifier] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [password, setPassword] = useState('');
 
   const [loading, setLoading] = useState(false);
@@ -24,6 +26,17 @@ export default function AuthScreen({ onLogin }: { onLogin: (user: api.RecallUser
   const timer = useRef<any>(null);
 
   useEffect(() => () => { if (timer.current) clearInterval(timer.current); }, []);
+
+  // 回填上次用过的手机号 / 账号
+  useEffect(() => {
+    let alive = true;
+    loadLastLogin().then((v) => {
+      if (!alive) return;
+      if (v.phone) setPhone(v.phone);
+      if (v.identifier) setIdentifier(v.identifier);
+    });
+    return () => { alive = false; };
+  }, []);
 
   const startCooldown = (sec = 60) => {
     setCooldown(sec);
@@ -43,6 +56,7 @@ export default function AuthScreen({ onLogin }: { onLogin: (user: api.RecallUser
     try {
       const r = await api.sendSmsCode(p);
       setFlowId(r.flowId);
+      saveLastPhone(p);
       startCooldown(60);
     } catch (e: any) {
       setErrMsg(e?.message || '验证码发送失败');
@@ -63,6 +77,7 @@ export default function AuthScreen({ onLogin }: { onLogin: (user: api.RecallUser
       setLoading(true);
       try {
         const user = await api.verifySmsCode(flowId, c, p);
+        saveLastPhone(p);
         setLoading(false);
         onLogin(user);
       } catch (e: any) {
@@ -77,6 +92,7 @@ export default function AuthScreen({ onLogin }: { onLogin: (user: api.RecallUser
     setLoading(true);
     try {
       const user = await api.loginWithPassword(identifier.trim(), password);
+      saveLastIdentifier(identifier.trim());
       setLoading(false);
       onLogin(user);
     } catch (e: any) {
@@ -161,16 +177,23 @@ export default function AuthScreen({ onLogin }: { onLogin: (user: api.RecallUser
                 autoCapitalize="none"
                 autoCorrect={false}
               />
-              <TextInput
-                style={s.inputLine}
-                placeholder="密码"
-                placeholderTextColor={THEME.textLight}
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <TextInput
+                  style={[s.inputLine, { flex: 1 }]}
+                  placeholder="密码"
+                  placeholderTextColor={THEME.textLight}
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry={!showPassword}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <TouchableOpacity onPress={() => setShowPassword((v) => !v)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                  <Text style={{ marginLeft: 12, fontSize: 13, fontWeight: '600', color: showPassword ? THEME.textMain : THEME.textLight }}>
+                    {showPassword ? '隐藏' : '显示'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </>
           )}
 
