@@ -10,10 +10,13 @@
 </p>
 
 <p align="center">
-  <img alt="lang" src="https://img.shields.io/badge/TypeScript-5.8-3178c6?logo=typescript&logoColor=white" />
+  <a href="https://github.com/zhaomaota97/recall-app/actions/workflows/release.yml"><img alt="ci" src="https://github.com/zhaomaota97/recall-app/actions/workflows/release.yml/badge.svg?branch=master" /></a>
+  <a href="https://github.com/zhaomaota97/recall-app/commits/master"><img alt="last commit" src="https://img.shields.io/github/last-commit/zhaomaota97/recall-app?color=3da639" /></a>
+  <img alt="stack" src="https://img.shields.io/badge/stack-React%20Native-1f3a5f" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3da639" />
-  <img alt="deploy" src="https://img.shields.io/badge/release-Gradle%20%2B%20OSS%20%2B%20CDN-informational" />
-  <img alt="ecosystem" src="https://img.shields.io/badge/eco-Focus%20Suite-6f42c1" />
+  <img alt="deploy" src="https://img.shields.io/badge/deploy-Gradle%20%2B%20OTA-2496ed" />
+  <a href="https://github.com/zhaomaota97/focus-infra/blob/main/docs/ECOSYSTEM.md"><img alt="ecosystem" src="https://img.shields.io/badge/eco-Focus%20Suite-6f42c1" /></a>
+  <a href="https://github.com/zhaomaota97/recall-app/stargazers"><img alt="stars" src="https://img.shields.io/github/stars/zhaomaota97/recall-app?style=social" /></a>
 </p>
 
 > **本仓库是 [Focus 生态](https://github.com/zhaomaota97/focus-infra/blob/main/docs/ECOSYSTEM.md) 的一部分**：
